@@ -1,7 +1,7 @@
 "use client";
 
 import { useCart } from 'context/CartContext';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export default function ProductDetailClient({ handle }: { handle: string }) {
   const { addToCart, setIsCartOpen } = useCart();
@@ -18,6 +18,8 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   const [likeCount, setLikeCount] = useState(0);
   const [reviews, setReviews] = useState<any[]>([]);
   const [newReview, setNewReview] = useState({ name: "", rating: 5, comment: "" });
+
+  const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     let uuid = localStorage.getItem('shop_client_uuid');
@@ -111,6 +113,31 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
       validImages.push(featImg.trim());
     }
   }
+
+  const activeImageIndex = selectedImage ? validImages.indexOf(selectedImage) : 0;
+  const currentIndex = activeImageIndex >= 0 ? activeImageIndex : 0;
+
+  const handleSelectImageByIndex = (nextIndex: number) => {
+    if (validImages.length === 0) return;
+    const wrappedIndex = (nextIndex + validImages.length) % validImages.length;
+    const nextImg = validImages[wrappedIndex];
+    if (nextImg) {
+      setSelectedImage(nextImg);
+      thumbRefs.current[wrappedIndex]?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+        inline: 'center',
+      });
+    }
+  };
+
+  const handlePrevImage = () => {
+    handleSelectImageByIndex(currentIndex - 1);
+  };
+
+  const handleNextImage = () => {
+    handleSelectImageByIndex(currentIndex + 1);
+  };
 
   const computedOptions = React.useMemo(() => {
     if (!product) return [];
@@ -229,7 +256,6 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
     }
   }
 
-  // ĐÃ SỬA: Thêm hàm làm tròn tương tự như trang chủ (Math.ceil(rawPromoPrice / 1000) * 1000)
   const rawPromoPrice = activePromoItem?.promo_price ? Number(activePromoItem.promo_price) : null;
   const promoPrice = rawPromoPrice !== null ? Math.ceil(rawPromoPrice / 1000) * 1000 : null;
 
@@ -406,10 +432,16 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
       <div className="flex flex-col md:grid md:grid-cols-2 md:gap-8">
         <div className="space-y-6 order-1">
           <div className="space-y-3">
-            <div className="relative flex justify-center bg-neutral-100 dark:bg-neutral-900 rounded-lg p-4 border border-neutral-200 dark:border-neutral-800 min-h-[320px] items-center">
+            <div className="group/gallery relative flex justify-center bg-neutral-100 dark:bg-neutral-900 rounded-lg p-4 border border-neutral-200 dark:border-neutral-800 min-h-[320px] items-center">
               {hasDiscount && (
                 <span className="absolute top-3 left-3 z-10 rounded bg-red-600 px-2 py-1 text-xs font-bold text-white shadow">
                   {activePromoItem?.discount_type === 'percent' ? `-${activePromoItem.discount_value}%` : `-${Number(activePromoItem?.discount_value || 0).toLocaleString('vi-VN')}đ`}
+                </span>
+              )}
+
+              {validImages.length > 1 && (
+                <span className="absolute top-3 right-3 z-10 rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  {currentIndex + 1} / {validImages.length}
                 </span>
               )}
 
@@ -422,6 +454,32 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
               ) : (
                 <div className="text-neutral-500 text-sm font-medium">Chưa có ảnh sản phẩm</div>
               )}
+
+              {validImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handlePrevImage}
+                    aria-label="Ảnh trước"
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/85 dark:bg-neutral-800/85 text-neutral-900 dark:text-white shadow-md border border-neutral-200 dark:border-neutral-700 hover:bg-white dark:hover:bg-neutral-700 transition cursor-pointer"
+                  >
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+                    </svg>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleNextImage}
+                    aria-label="Ảnh tiếp theo"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/85 dark:bg-neutral-800/85 text-neutral-900 dark:text-white shadow-md border border-neutral-200 dark:border-neutral-700 hover:bg-white dark:hover:bg-neutral-700 transition cursor-pointer"
+                  >
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                </>
+              )}
             </div>
 
             {validImages.length > 1 && (
@@ -429,10 +487,13 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
                 {validImages.map((imgUrl, index) => (
                   <button
                     key={index}
+                    ref={(el) => {
+                      thumbRefs.current[index] = el;
+                    }}
                     type="button"
-                    onClick={() => setSelectedImage(imgUrl)}
-                    className={`relative flex-shrink-0 w-16 h-16 rounded-lg border-2 p-1 bg-neutral-100 dark:bg-neutral-900 overflow-hidden transition-all ${
-                      selectedImage === imgUrl 
+                    onClick={() => handleSelectImageByIndex(index)}
+                    className={`relative flex-shrink-0 w-16 h-16 rounded-lg border-2 p-1 bg-neutral-100 dark:bg-neutral-900 overflow-hidden transition-all cursor-pointer ${
+                      currentIndex === index 
                         ? 'border-blue-600 scale-105' 
                         : 'border-neutral-200 dark:border-neutral-800 opacity-60 hover:opacity-100'
                     }`}
