@@ -515,7 +515,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
         </div>
 
         <div className="flex flex-col justify-start space-y-5 order-2 mt-6 md:mt-0">
-          <h1 className="text-3xl font-bold tracking-tight">{product.title}</h1>
+          <h1 className="text-lg sm:text-2xl font-medium tracking-tight leading-snug">{product.title}</h1>
           
           <div className="flex items-center gap-3">
             <button

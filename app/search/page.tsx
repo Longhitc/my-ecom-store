@@ -23,12 +23,10 @@ async function getProductsData(query?: string, page: number = 1, pageSize: numbe
       queryParams.push(`%${query}%`, `%${query}%`);
     }
 
-    // 1. Đếm tổng số lượng sản phẩm thỏa điều kiện để phân trang chính xác
     const countSql = `SELECT COUNT(DISTINCT p.id) as total FROM products p ${whereClause}`;
     const countResult = await db.execute({ sql: countSql, args: countParams });
     const totalProducts = Number(countResult.rows[0]?.total || 0);
 
-    // 2. Query lấy đúng số lượng sản phẩm cho trang hiện tại (LIMIT & OFFSET)
     let sql = `
       SELECT p.*, 
              MIN(p.min_price) as original_price,
@@ -115,7 +113,7 @@ export default async function SearchPage(props: {
   const searchParams = await props.searchParams;
   const query = searchParams?.q;
   const currentPage = Number(searchParams?.page) || 1;
-  const pageSize = 18; // Cố định đúng 18 sản phẩm mỗi trang
+  const pageSize = 18;
 
   const { products: currentProducts, totalProducts } = await getProductsData(query, currentPage, pageSize);
   const totalPages = Math.ceil(totalProducts / pageSize) || 1;
@@ -128,25 +126,25 @@ export default async function SearchPage(props: {
   };
 
   return (
-    <section className="mx-auto max-w-screen-2xl px-4 py-4 md:px-6 space-y-6">
+    <section className="mx-auto max-w-screen-2xl px-3 py-3 sm:px-4 md:px-6 md:py-4 space-y-6">
       {currentProducts.length === 0 ? (
         <p className="py-12 text-center text-neutral-400 text-sm">Không tìm thấy sản phẩm nào.</p>
       ) : (
         <>
-          <Grid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <Grid className="grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
             {currentProducts.map((product) => (
               <Link
                 key={product.id}
                 href={`/product/${product.handle}`}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-black transition-all hover:border-blue-600 p-3"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-black transition-all hover:border-blue-600 p-2 sm:p-3"
               >
                 {product.hasPromo && product.discount && (
-                  <span className="absolute top-3 left-3 z-10 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
+                  <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
                     {product.discount}
                   </span>
                 )}
 
-                <div className="w-3/4 mx-auto pt-2">
+                <div className="w-full sm:w-3/4 mx-auto pt-0.5 sm:pt-2">
                   <div className="relative aspect-square overflow-hidden rounded-md bg-neutral-100 dark:bg-neutral-900">
                     {product.imageUrl ? (
                       <img
@@ -162,23 +160,23 @@ export default async function SearchPage(props: {
                   </div>
                 </div>
 
-                <div className="mt-2 flex flex-col gap-1">
-                  <span className="text-sm font-medium text-neutral-800 dark:text-white line-clamp-1">
+                <div className="mt-2 flex flex-1 flex-col justify-between gap-1.5">
+                  <span className="text-xs sm:text-sm font-medium text-neutral-800 dark:text-white line-clamp-2 leading-snug min-h-[2.25rem] sm:min-h-[2.5rem]">
                     {product.title}
                   </span>
                   
                   {product.hasPromo ? (
-                    <div className="flex items-center justify-end gap-2">
-                      <span className="text-xs text-neutral-400 line-through">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+                      <span className="text-[11px] sm:text-xs text-neutral-400 line-through">
                         {product.originalPrice}
                       </span>
-                      <span className="text-sm font-semibold text-red-600">
+                      <span className="text-xs sm:text-sm font-semibold text-red-600">
                         {product.promoPrice}
                       </span>
                     </div>
                   ) : (
                     <div className="flex justify-end">
-                      <span className="rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white whitespace-nowrap shadow-sm">
+                      <span className="rounded-full bg-blue-600 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-white whitespace-nowrap shadow-sm">
                         {product.originalPrice}
                       </span>
                     </div>
@@ -188,7 +186,6 @@ export default async function SearchPage(props: {
             ))}
           </Grid>
 
-          {/* HỆ THỐNG PHÂN TRANG HOÀN CHỈNH */}
           {totalPages > 1 && (
             <div className="flex items-center justify-center gap-2 pt-6 border-t border-neutral-200 dark:border-neutral-800">
               {currentPage > 1 ? (

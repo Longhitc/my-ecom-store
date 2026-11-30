@@ -231,27 +231,27 @@ export default async function CategoryPage(props: {
   const paginationPages = getPaginationNumbers(currentPage, totalPages);
 
   return (
-    <section className="pt-6 pb-12">
+    <section className="pt-4 pb-10 sm:pt-6 sm:pb-12">
       {products.length === 0 ? (
         <p className="py-10 text-center text-neutral-400">
           Không tìm thấy sản phẩm nào trong danh mục này.
         </p>
       ) : (
         <>
-          <Grid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <Grid className="grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
             {products.map((product) => (
               <Link
                 key={product.id}
                 href={`/product/${product.handle}`}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-black transition-all hover:border-blue-600 p-3"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-black transition-all hover:border-blue-600 p-2 sm:p-3"
               >
                 {product.hasPromo && product.discount && (
-                  <span className="absolute top-3 left-3 z-10 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
+                  <span className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
                     {product.discount}
                   </span>
                 )}
 
-                <div className="w-3/4 mx-auto pt-2">
+                <div className="w-full sm:w-3/4 mx-auto pt-0.5 sm:pt-2">
                   <div className="relative aspect-square overflow-hidden rounded-md bg-neutral-100 dark:bg-neutral-900">
                     {product.imageUrl ? (
                       <img
@@ -267,23 +267,23 @@ export default async function CategoryPage(props: {
                   </div>
                 </div>
 
-                <div className="mt-2 flex flex-col gap-1">
-                  <span className="text-sm font-medium text-neutral-800 dark:text-white line-clamp-1">
+                <div className="mt-2 flex flex-1 flex-col justify-between gap-1.5">
+                  <span className="text-xs sm:text-sm font-medium text-neutral-800 dark:text-white line-clamp-2 leading-snug min-h-[2.25rem] sm:min-h-[2.5rem]">
                     {product.title}
                   </span>
                   
                   {product.hasPromo ? (
-                    <div className="flex items-center justify-end gap-2">
-                      <span className="text-xs text-neutral-400 line-through">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+                      <span className="text-[11px] sm:text-xs text-neutral-400 line-through">
                         {product.originalPrice}
                       </span>
-                      <span className="text-sm font-semibold text-red-600">
+                      <span className="text-xs sm:text-sm font-semibold text-red-600">
                         {product.promoPrice}
                       </span>
                     </div>
                   ) : (
                     <div className="flex justify-end">
-                      <span className="rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white whitespace-nowrap shadow-sm">
+                      <span className="rounded-full bg-blue-600 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold text-white whitespace-nowrap shadow-sm">
                         {product.originalPrice}
                       </span>
                     </div>
@@ -295,17 +295,17 @@ export default async function CategoryPage(props: {
 
           {/* Thanh phân trang số thông minh */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-1.5 mt-10">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 mt-8 sm:mt-10">
               {/* Nút Trang trước */}
               {currentPage > 1 ? (
                 <Link
                   href={createPageUrl(currentPage - 1)}
-                  className="px-3.5 py-2 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
+                  className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
                 >
                   ← Trang trước
                 </Link>
               ) : (
-                <span className="px-3.5 py-2 text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 cursor-not-allowed">
+                <span className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 cursor-not-allowed">
                   ← Trang trước
                 </span>
               )}
@@ -325,7 +325,7 @@ export default async function CategoryPage(props: {
                   <Link
                     key={page}
                     href={createPageUrl(Number(page))}
-                    className={`min-w-[36px] h-[36px] flex items-center justify-center rounded-lg border text-xs font-semibold transition ${
+                    className={`min-w-[34px] h-[34px] sm:min-w-[36px] sm:h-[36px] flex items-center justify-center rounded-lg border text-xs font-semibold transition ${
                       isCurrent
                         ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
                         : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200'
@@ -340,12 +340,12 @@ export default async function CategoryPage(props: {
               {currentPage < totalPages ? (
                 <Link
                   href={createPageUrl(currentPage + 1)}
-                  className="px-3.5 py-2 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
+                  className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
                 >
                   Trang sau →
                 </Link>
               ) : (
-                <span className="px-3.5 py-2 text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 cursor-not-allowed">
+                <span className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 cursor-not-allowed">
                   Trang sau →
                 </span>
               )}
