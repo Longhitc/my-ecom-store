@@ -4,7 +4,7 @@ import Link from 'next/link';
 import HomeHeroSlider from './HomeHeroSlider';
 
 // Cấu hình ISR: Cache trang trong 60 giây để giảm tải cực lớn cho Turso DB, không bị tăng rows read phi mã
-export const revalidate = 60;
+export const revalidate = 3600;
 
 // Hàm fetch danh sách sản phẩm đang khuyến mãi (Lọc chuẩn xác theo giờ Việt Nam)
 async function getPromoProducts() {

@@ -110,7 +110,7 @@ export default async function AdminDashboardPage() {
       <div className="mx-auto max-w-5xl space-y-4">
         
         <div>
-          <h1 className="text-lg sm:text-xl font-bold">📊 Thống kê Tần suất truy cập</h1>
+          <h1 className="text-lg sm:text-xl font-bold">📊 Thống kê truy cập</h1>
           <p className="text-[11px] sm:text-xs text-neutral-400">Đánh giá lượng khách hàng quay lại website trong 7 ngày qua (GMT+7)</p>
         </div>
 
