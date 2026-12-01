@@ -8,31 +8,47 @@ export const metadata: Metadata = {
   description: "Search for products in the store.",
 };
 
-async function getProductsData(query?: string, page: number = 1, pageSize: number = 18) {
+function getMinuteVnTimestamp(): string {
+  return new Date()
+    .toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
+    .replace(" ", "T")
+    .slice(0, 16);
+}
+
+async function getProductsData(query?: string, page: number = 1, pageSize: number = 20) {
   try {
-    const nowVn = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).replace(" ", "T");
-    const offset = (page - 1) * pageSize;
+    const nowVn = getMinuteVnTimestamp();
+    const trimmedQuery = query?.trim() || "";
 
-    let whereClause = `WHERE 1=1`;
-    const countParams: any[] = [];
-    const queryParams: any[] = [nowVn, nowVn];
+    let whereClause = `WHERE (p.is_active IS NULL OR (p.is_active != 0 AND p.is_active != '0' AND p.is_active != 'false'))`;
+    const filterArgs: any[] = [];
 
-    if (query) {
-      whereClause += ` AND (p.title LIKE ? OR p.name LIKE ?)`;
-      countParams.push(`%${query}%`, `%${query}%`);
-      queryParams.push(`%${query}%`, `%${query}%`);
+    if (trimmedQuery) {
+      whereClause += ` AND (p.title LIKE ? OR p.featured_image_alt LIKE ?)`;
+      filterArgs.push(`%${trimmedQuery}%`, `%${trimmedQuery}%`);
     }
 
     const countSql = `SELECT COUNT(DISTINCT p.id) as total FROM products p ${whereClause}`;
-    const countResult = await db.execute({ sql: countSql, args: countParams });
+    const countResult = await db.execute({ sql: countSql, args: filterArgs });
     const totalProducts = Number(countResult.rows[0]?.total || 0);
+    const totalPages = Math.ceil(totalProducts / pageSize) || 1;
+    const safePage = Math.min(Math.max(1, page), totalPages);
+    const offset = (safePage - 1) * pageSize;
 
-    let sql = `
-      SELECT p.*, 
-             MIN(p.min_price) as original_price,
-             MIN(pi.promo_price) as promo_price, 
-             pi.discount_value, pi.discount_type,
-             MAX(CASE WHEN prm.status = 'active' AND prm.start_date <= ? AND prm.end_date >= ? THEN 1 ELSE 0 END) as is_promoted
+    const sql = `
+      SELECT
+        p.id,
+        p.handle,
+        p.title,
+        p.featured_image_alt,
+        p.min_price,
+        p.featured_image_url,
+        p.created_at,
+        MIN(p.min_price) as original_price,
+        MIN(pi.promo_price) as promo_price,
+        pi.discount_value,
+        pi.discount_type,
+        MAX(CASE WHEN prm.status = 'active' AND prm.start_date <= ? AND prm.end_date >= ? THEN 1 ELSE 0 END) as is_promoted
       FROM products p
       LEFT JOIN promotion_items pi ON p.id = pi.product_id
       LEFT JOIN promotions prm ON pi.promotion_id = prm.id
@@ -41,69 +57,48 @@ async function getProductsData(query?: string, page: number = 1, pageSize: numbe
       ORDER BY p.created_at DESC
       LIMIT ? OFFSET ?
     `;
-    
-    queryParams.push(pageSize, offset);
 
+    const queryParams = [nowVn, nowVn, ...filterArgs, pageSize, offset];
     const result = await db.execute({ sql, args: queryParams });
 
-    const products = result.rows
-      .filter((row: any) => {
-        if (row.is_active !== undefined && row.is_active !== null) {
-          if (Number(row.is_active) === 0 || row.is_active === false) return false;
-        }
-        if (row.status && (row.status === 'hidden' || row.status === 'inactive')) {
-          return false;
-        }
-        return true;
-      })
-      .map((row: any) => {
-        const rawPrice = Number(row.original_price ?? row.min_price ?? row.price ?? 0);
-        
-        const rawPromoPrice = Number(row.promo_price ?? 0);
-        const roundedPromoPrice = Math.ceil(rawPromoPrice / 1000) * 1000;
+    const products = result.rows.map((row: any) => {
+      const rawPrice = Number(row.original_price ?? row.min_price ?? 0);
+      const rawPromoPrice = Number(row.promo_price ?? 0);
+      const roundedPromoPrice = Math.ceil(rawPromoPrice / 1000) * 1000;
 
-        const hasPromo = Number(row.is_promoted) === 1 && 
-                         row.promo_price !== null && 
-                         row.promo_price !== undefined && 
-                         roundedPromoPrice < rawPrice &&
-                         rawPrice > 0;
-        
-        const originalPriceFormatted = `${rawPrice.toLocaleString('vi-VN')} đ`;
-        const promoPriceFormatted = hasPromo ? `${roundedPromoPrice.toLocaleString('vi-VN')} đ` : originalPriceFormatted;
+      const hasPromo =
+        Number(row.is_promoted) === 1 &&
+        row.promo_price !== null &&
+        row.promo_price !== undefined &&
+        roundedPromoPrice < rawPrice &&
+        rawPrice > 0;
 
-        const discountText = row.discount_type === 'percent' 
-          ? `-${row.discount_value}%` 
+      const originalPriceFormatted = `${rawPrice.toLocaleString('vi-VN')} đ`;
+      const promoPriceFormatted = hasPromo
+        ? `${roundedPromoPrice.toLocaleString('vi-VN')} đ`
+        : originalPriceFormatted;
+
+      const discountText =
+        row.discount_type === 'percent'
+          ? `-${row.discount_value}%`
           : `-${Number(row.discount_value || 0).toLocaleString('vi-VN')}đ`;
 
-        let imageUrl = row.featured_image_url || row.image_url || '';
+      return {
+        id: String(row.id),
+        handle: String(row.handle || row.id),
+        title: String(row.title || row.featured_image_alt || 'Sản phẩm'),
+        originalPrice: originalPriceFormatted,
+        promoPrice: promoPriceFormatted,
+        hasPromo,
+        discount: discountText,
+        imageUrl: String(row.featured_image_url || ''),
+      };
+    });
 
-        if (!imageUrl && row.images) {
-          try {
-            const parsedImages = typeof row.images === 'string' ? JSON.parse(row.images) : row.images;
-            if (Array.isArray(parsedImages) && parsedImages.length > 0) {
-              imageUrl = parsedImages[0];
-            }
-          } catch (e) {
-            imageUrl = '';
-          }
-        }
-
-        return {
-          id: String(row.id),
-          handle: String(row.handle || row.id),
-          title: String(row.title || row.name || 'Sản phẩm'),
-          originalPrice: originalPriceFormatted,
-          promoPrice: promoPriceFormatted,
-          hasPromo,
-          discount: discountText,
-          imageUrl: imageUrl,
-        };
-      });
-
-    return { products, totalProducts };
+    return { products, totalProducts, totalPages, currentPage: safePage };
   } catch (error) {
     console.error('Lỗi truy vấn sản phẩm từ Turso:', error);
-    return { products: [], totalProducts: 0 };
+    return { products: [], totalProducts: 0, totalPages: 1, currentPage: 1 };
   }
 }
 
@@ -112,11 +107,14 @@ export default async function SearchPage(props: {
 }) {
   const searchParams = await props.searchParams;
   const query = searchParams?.q;
-  const currentPage = Number(searchParams?.page) || 1;
-  const pageSize = 18;
+  const requestedPage = Number(searchParams?.page) || 1;
+  const pageSize = 20;
 
-  const { products: currentProducts, totalProducts } = await getProductsData(query, currentPage, pageSize);
-  const totalPages = Math.ceil(totalProducts / pageSize) || 1;
+  const {
+    products: currentProducts,
+    totalPages,
+    currentPage,
+  } = await getProductsData(query, requestedPage, pageSize);
 
   const createPageUrl = (pageNumber: number) => {
     const params = new URLSearchParams();
@@ -164,7 +162,7 @@ export default async function SearchPage(props: {
                   <span className="text-xs sm:text-sm font-medium text-neutral-800 dark:text-white line-clamp-2 leading-snug min-h-[2.25rem] sm:min-h-[2.5rem]">
                     {product.title}
                   </span>
-                  
+
                   {product.hasPromo ? (
                     <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                       <span className="text-[11px] sm:text-xs text-neutral-400 line-through">
@@ -216,6 +214,7 @@ export default async function SearchPage(props: {
                   </Link>
                 ))}
               </div>
+
               {currentPage < totalPages ? (
                 <Link
                   href={createPageUrl(currentPage + 1)}

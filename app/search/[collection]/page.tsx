@@ -4,12 +4,11 @@ import { db } from 'lib/turso';
 import type { Metadata } from "next";
 import Link from 'next/link';
 
-// Cố định 18 sản phẩm mỗi trang theo đúng yêu cầu
-const PAGE_SIZE = 18;
+const PAGE_SIZE = 20;
 
 export async function generateMetadata(props: {
   params: Promise<{ collection: string }>;
-}): Promise<Metadata> { 
+}): Promise<Metadata> {
   const params = await props.params;
 
   const titles: Record<string, string> = {
@@ -38,135 +37,156 @@ export async function generateMetadata(props: {
   };
 }
 
+function getMinuteVnTimestamp(): string {
+  return new Date()
+    .toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
+    .replace(" ", "T")
+    .slice(0, 16);
+}
+
+function buildCollectionFilter(collection: string): {
+  joinClause: string;
+  whereClause: string;
+  filterArgs: any[];
+} {
+  const activeFilter = `(p.is_active IS NULL OR (p.is_active != 0 AND p.is_active != '0' AND p.is_active != 'false'))`;
+
+  if (collection === "search") {
+    return {
+      joinClause: "",
+      whereClause: `WHERE ${activeFilter}`,
+      filterArgs: [],
+    };
+  }
+
+  if (collection === "gd-crocs") {
+    return {
+      joinClause: "INNER JOIN product_categories pc ON p.id = pc.product_id",
+      whereClause: `WHERE ${activeFilter} AND (pc.category_code = 'gd-crocs' OR pc.category_code IN ('crocs-nam', 'crocs-nu', 'crocs-tre-em', 'crocs-unisex'))`,
+      filterArgs: [],
+    };
+  }
+
+  return {
+    joinClause: "INNER JOIN product_categories pc ON p.id = pc.product_id",
+    whereClause: `WHERE ${activeFilter} AND pc.category_code = ?`,
+    filterArgs: [collection],
+  };
+}
+
+function mapProductRow(row: any) {
+  const rawPrice = Number(row.original_price ?? row.min_price ?? 0);
+  const rawPromoPrice = Number(row.promo_price ?? 0);
+  const roundedPromoPrice = Math.ceil(rawPromoPrice / 1000) * 1000;
+
+  const hasPromo =
+    Number(row.is_promoted) === 1 &&
+    row.promo_price !== null &&
+    row.promo_price !== undefined &&
+    roundedPromoPrice < rawPrice &&
+    rawPrice > 0;
+
+  const originalPriceFormatted = `${rawPrice.toLocaleString('vi-VN')} đ`;
+  const promoPriceFormatted = hasPromo
+    ? `${roundedPromoPrice.toLocaleString('vi-VN')} đ`
+    : originalPriceFormatted;
+
+  const discountText =
+    row.discount_type === 'percent'
+      ? `-${row.discount_value}%`
+      : `-${Number(row.discount_value || 0).toLocaleString('vi-VN')}đ`;
+
+  return {
+    id: String(row.id),
+    handle: String(row.handle || row.id),
+    title: String(row.title || row.featured_image_alt || 'Sản phẩm'),
+    rawPrice: hasPromo ? roundedPromoPrice : rawPrice,
+    originalPrice: originalPriceFormatted,
+    promoPrice: promoPriceFormatted,
+    hasPromo,
+    discount: discountText,
+    imageUrl: String(row.featured_image_url || ''),
+  };
+}
+
 async function getCollectionProducts(collection: string, sort?: string, page: number = 1) {
   try {
     const { sortKey, reverse } =
       sorting.find((item) => item.slug === sort) || defaultSort;
 
-    // Chuẩn hóa thời gian thực theo chuẩn GMT+7 (Asia/Ho_Chi_Minh)
-    const nowVn = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).replace(" ", "T");
+    const nowVn = getMinuteVnTimestamp();
+    const { joinClause, whereClause, filterArgs } = buildCollectionFilter(collection);
 
-    let baseSelect = `
-      SELECT p.*, 
-             MIN(p.min_price) as original_price,
-             MIN(pi.promo_price) as promo_price, 
-             pi.discount_value, pi.discount_type,
-             MAX(CASE WHEN prm.status = 'active' AND prm.start_date <= ? AND prm.end_date >= ? THEN 1 ELSE 0 END) as is_promoted
+    const promoSelect = `
+      SELECT
+        p.id,
+        p.handle,
+        p.title,
+        p.featured_image_alt,
+        p.min_price,
+        p.featured_image_url,
+        p.created_at,
+        MIN(p.min_price) AS original_price,
+        MIN(pi.promo_price) AS promo_price,
+        pi.discount_value,
+        pi.discount_type,
+        MAX(CASE WHEN prm.status = 'active' AND prm.start_date <= ? AND prm.end_date >= ? THEN 1 ELSE 0 END) AS is_promoted
       FROM products p
+      ${joinClause}
       LEFT JOIN promotion_items pi ON p.id = pi.product_id
       LEFT JOIN promotions prm ON pi.promotion_id = prm.id
+      ${whereClause}
+      GROUP BY p.id
     `;
 
-    let sql = '';
-    let args: any[] = [nowVn, nowVn];
-
-    if (collection === "search") {
-      sql = `
-        ${baseSelect}
-        GROUP BY p.id
-        ORDER BY p.created_at DESC
+    if (sortKey !== "PRICE") {
+      const countSql = `
+        SELECT COUNT(DISTINCT p.id) AS total
+        FROM products p
+        ${joinClause}
+        ${whereClause}
       `;
-    } else if (collection === "co-san" || collection === "order") {
-      sql = `
-        ${baseSelect}
-        WHERE p.type = ?
-        GROUP BY p.id
+      const countRes = await db.execute({ sql: countSql, args: filterArgs });
+      const totalProducts = Number(countRes.rows[0]?.total || 0);
+      const totalPages = Math.ceil(totalProducts / PAGE_SIZE) || 1;
+      const safePage = Math.min(Math.max(1, page), totalPages);
+      const offset = (safePage - 1) * PAGE_SIZE;
+
+      const pagedSql = `
+        ${promoSelect}
         ORDER BY p.created_at DESC
+        LIMIT ? OFFSET ?
       `;
-      args.push(collection);
-    } else if (collection === "gd-crocs") {
-      sql = `
-        ${baseSelect}
-        INNER JOIN product_categories pc ON p.id = pc.product_id
-        WHERE pc.category_code = 'gd-crocs' OR pc.category_code IN ('crocs-nam', 'crocs-nu', 'crocs-tre-em', 'crocs-unisex')
-        GROUP BY p.id
-        ORDER BY p.created_at DESC
-      `;
-    } else {
-      sql = `
-        ${baseSelect}
-        INNER JOIN product_categories pc ON p.id = pc.product_id
-        WHERE pc.category_code = ?
-        GROUP BY p.id
-        ORDER BY p.created_at DESC
-      `;
-      args.push(collection);
-    }
-
-    const result = await db.execute({ sql, args });
-
-    let filteredRows = result.rows.filter((row: any) => {
-      if (row.is_active !== undefined && row.is_active !== null) {
-        if (Number(row.is_active) === 0 || row.is_active === false) return false;
-      }
-      if (row.status && (row.status === 'hidden' || row.status === 'inactive')) {
-        return false;
-      }
-      return true;
-    });
-
-    let products = filteredRows.map((row: any) => {
-      const rawPrice = Number(row.original_price ?? row.min_price ?? row.price ?? 0);
-      
-      const rawPromoPrice = Number(row.promo_price ?? 0);
-      const roundedPromoPrice = Math.ceil(rawPromoPrice / 1000) * 1000;
-
-      const hasPromo = Number(row.is_promoted) === 1 && 
-                       row.promo_price !== null && 
-                       row.promo_price !== undefined && 
-                       roundedPromoPrice < rawPrice &&
-                       rawPrice > 0;
-
-      const originalPriceFormatted = `${rawPrice.toLocaleString('vi-VN')} đ`;
-      const promoPriceFormatted = hasPromo ? `${roundedPromoPrice.toLocaleString('vi-VN')} đ` : originalPriceFormatted;
-
-      const discountText = row.discount_type === 'percent' 
-        ? `-${row.discount_value}%` 
-        : `-${Number(row.discount_value || 0).toLocaleString('vi-VN')}đ`;
-
-      let imageUrl = row.featured_image_url || row.image_url || '';
-
-      if (!imageUrl && row.images) {
-        try {
-          const parsedImages = typeof row.images === 'string' ? JSON.parse(row.images) : row.images;
-          if (Array.isArray(parsedImages) && parsedImages.length > 0) {
-            imageUrl = parsedImages[0];
-          }
-        } catch (e) {
-          imageUrl = '';
-        }
-      }
+      const pagedArgs = [nowVn, nowVn, ...filterArgs, PAGE_SIZE, offset];
+      const result = await db.execute({ sql: pagedSql, args: pagedArgs });
 
       return {
-        id: String(row.id),
-        handle: String(row.handle || row.id),
-        title: String(row.title || row.name || 'Sản phẩm'),
-        rawPrice: hasPromo ? roundedPromoPrice : rawPrice,
-        originalPrice: originalPriceFormatted,
-        promoPrice: promoPriceFormatted,
-        hasPromo,
-        discount: discountText,
-        imageUrl: imageUrl,
+        products: result.rows.map(mapProductRow),
+        totalPages,
+        currentPage: safePage,
+        totalProducts,
       };
-    });
-
-    if (sortKey === "PRICE") {
-      products.sort((a, b) => {
-        return reverse ? b.rawPrice - a.rawPrice : a.rawPrice - b.rawPrice;
-      });
     }
+
+    const allSql = `
+      ${promoSelect}
+      ORDER BY p.created_at DESC
+    `;
+    const result = await db.execute({ sql: allSql, args: [nowVn, nowVn, ...filterArgs] });
+
+    const products = result.rows.map(mapProductRow);
+    products.sort((a, b) => (reverse ? b.rawPrice - a.rawPrice : a.rawPrice - b.rawPrice));
 
     const totalProducts = products.length;
     const totalPages = Math.ceil(totalProducts / PAGE_SIZE) || 1;
-    
-    const startIndex = (page - 1) * PAGE_SIZE;
-    const paginatedProducts = products.slice(startIndex, startIndex + PAGE_SIZE);
+    const safePage = Math.min(Math.max(1, page), totalPages);
+    const startIndex = (safePage - 1) * PAGE_SIZE;
 
     return {
-      products: paginatedProducts,
+      products: products.slice(startIndex, startIndex + PAGE_SIZE),
       totalPages,
-      currentPage: page,
-      totalProducts
+      currentPage: safePage,
+      totalProducts,
     };
   } catch (error) {
     console.error("Lỗi lấy sản phẩm theo danh mục:", error);
@@ -174,7 +194,6 @@ async function getCollectionProducts(collection: string, sort?: string, page: nu
   }
 }
 
-// Hàm hỗ trợ tính toán dãy số trang thông minh (có dấu ... và giữ lại trang đầu/cuối)
 function getPaginationNumbers(currentPage: number, totalPages: number) {
   const delta = 1;
   const range: (number | string)[] = [];
@@ -193,7 +212,7 @@ function getPaginationNumbers(currentPage: number, totalPages: number) {
   }
 
   let l: number | undefined;
-  for (let i of range) {
+  for (const i of range) {
     if (typeof i === 'number') {
       if (l) {
         if (i - l === 2) {
@@ -271,7 +290,7 @@ export default async function CategoryPage(props: {
                   <span className="text-xs sm:text-sm font-medium text-neutral-800 dark:text-white line-clamp-2 leading-snug min-h-[2.25rem] sm:min-h-[2.5rem]">
                     {product.title}
                   </span>
-                  
+
                   {product.hasPromo ? (
                     <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
                       <span className="text-[11px] sm:text-xs text-neutral-400 line-through">
@@ -293,10 +312,8 @@ export default async function CategoryPage(props: {
             ))}
           </Grid>
 
-          {/* Thanh phân trang số thông minh */}
           {totalPages > 1 && (
             <div className="flex flex-wrap items-center justify-center gap-1.5 mt-8 sm:mt-10">
-              {/* Nút Trang trước */}
               {currentPage > 1 ? (
                 <Link
                   href={createPageUrl(currentPage - 1)}
@@ -310,7 +327,6 @@ export default async function CategoryPage(props: {
                 </span>
               )}
 
-              {/* Các nút số trang và dấu ... */}
               {paginationPages.map((page, index) => {
                 if (page === '...') {
                   return (
@@ -336,7 +352,6 @@ export default async function CategoryPage(props: {
                 );
               })}
 
-              {/* Nút Trang sau */}
               {currentPage < totalPages ? (
                 <Link
                   href={createPageUrl(currentPage + 1)}
