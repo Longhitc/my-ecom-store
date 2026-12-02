@@ -2,6 +2,8 @@ import { createClient } from '@libsql/client';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
+const MAX_SUB_IMAGES = 10; // Cho phép tối đa 10 ảnh phụ
+
 const db = createClient({
   url: process.env.TURSO_DATABASE_URL || '',
   authToken: process.env.TURSO_AUTH_TOKEN || '',
@@ -235,6 +237,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Tên sản phẩm là bắt buộc' }, { status: 400 });
     }
 
+    const sanitizedImages = Array.isArray(images)
+      ? images.map((img) => String(img || '').trim()).filter(Boolean)
+      : [];
+
+    if (sanitizedImages.length > MAX_SUB_IMAGES) {
+      return NextResponse.json(
+        { error: `Không được lưu quá ${MAX_SUB_IMAGES} ảnh phụ` },
+        { status: 400 }
+      );
+    }
+
     const actor = await getActorFromSession();
     const now = Date.now();
     const productId = `prod-${now}`;
@@ -276,17 +289,12 @@ export async function POST(req: Request) {
       });
     }
 
-    if (Array.isArray(images)) {
-      images.forEach((img, i) => {
-        const url = String(img || '').trim();
-        if (url) {
-          statements.push({
-            sql: 'INSERT INTO product_images (product_id, url, position) VALUES (?, ?, ?)',
-            args: [productId, url, i],
-          });
-        }
+    sanitizedImages.forEach((url, i) => {
+      statements.push({
+        sql: 'INSERT INTO product_images (product_id, url, position) VALUES (?, ?, ?)',
+        args: [productId, url, i],
       });
-    }
+    });
 
     if (Array.isArray(variants)) {
       variants.forEach((v, i) => {
@@ -343,6 +351,17 @@ export async function PUT(req: Request) {
 
     if (!id) {
       return NextResponse.json({ error: 'Thiếu ID sản phẩm' }, { status: 400 });
+    }
+
+    const nextImages = Array.isArray(images)
+      ? images.map((u) => String(u || '').trim()).filter(Boolean)
+      : [];
+
+    if (nextImages.length > MAX_SUB_IMAGES) {
+      return NextResponse.json(
+        { error: `Không được lưu quá ${MAX_SUB_IMAGES} ảnh phụ` },
+        { status: 400 }
+      );
     }
 
     const actor = await getActorFromSession();
@@ -427,9 +446,6 @@ export async function PUT(req: Request) {
     }
 
     // 3. Diff ảnh: chỉ cập nhật/thêm/xóa các vị trí ảnh thực sự thay đổi
-    const nextImages = Array.isArray(images)
-      ? images.map((u) => String(u || '').trim()).filter(Boolean)
-      : [];
     const existingImgRows = existingImgsRes.rows as Record<string, any>[];
 
     const maxImgLen = Math.max(nextImages.length, existingImgRows.length);

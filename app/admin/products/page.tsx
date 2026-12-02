@@ -3,6 +3,8 @@
 import ProductStatusToggle from 'components/admin/ProductStatusToggle';
 import { useEffect, useState } from 'react';
 
+const MAX_SUB_IMAGES = 10; // Cho phép tối đa 10 ảnh phụ, trên 10 ảnh báo lỗi & hủy ngay
+
 interface CategoryOption {
   title: string;
   slug: string;
@@ -64,6 +66,7 @@ export default function AdminProductsPage() {
   // State quản lý trạng thái upload ảnh
   const [uploadingFeatured, setUploadingFeatured] = useState(false);
   const [uploadingImages, setUploadingImages] = useState<{ [key: number]: boolean }>({});
+  const [uploadingSubBatch, setUploadingSubBatch] = useState(false);
 
   // State Khai báo danh sách Thuộc Tính Động
   const [options, setOptions] = useState<DynamicOption[]>([
@@ -191,22 +194,83 @@ export default function AdminProductsPage() {
       setFormData((prev) => ({ ...prev, featured_image_url: uploadedUrl }));
     }
     setUploadingFeatured(false);
+    e.target.value = '';
   };
 
-  const handleSubImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleSubImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, startIndex: number) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
 
-    setUploadingImages((prev) => ({ ...prev, [index]: true }));
-    const uploadedUrl = await uploadToCloudinary(file);
-    if (uploadedUrl) {
-      setFormData((prev) => {
-        const newImages = [...prev.images];
-        newImages[index] = uploadedUrl;
-        return { ...prev, images: newImages };
-      });
+    const selectedFiles = Array.from(fileList);
+    e.target.value = '';
+
+    // Đếm số ảnh phụ đã có URL thực tế
+    const existingUploadedCount = formData.images.filter((u) => Boolean(u && u.trim())).length;
+    const isReplacingExistingSlot = Boolean(formData.images[startIndex] && formData.images[startIndex].trim());
+
+    // Nếu thay đúng 1 ô đã có ảnh bằng 1 ảnh mới thì số lượng giữ nguyên
+    const baseCount =
+      isReplacingExistingSlot && selectedFiles.length === 1
+        ? Math.max(0, existingUploadedCount - 1)
+        : existingUploadedCount;
+
+    const totalAfterUpload = baseCount + selectedFiles.length;
+
+    // Vượt quá 10 ảnh phụ: báo lỗi ngay và hủy toàn bộ tiến trình upload (không upload ảnh nào)
+    if (totalAfterUpload > MAX_SUB_IMAGES) {
+      alert(
+        `Không được chọn quá ${MAX_SUB_IMAGES} ảnh phụ! Hiện đang có ${existingUploadedCount} ảnh, bạn chọn thêm ${selectedFiles.length} ảnh (tổng ${totalAfterUpload} ảnh). Đã hủy tải lên.`
+      );
+      return;
     }
-    setUploadingImages((prev) => ({ ...prev, [index]: false }));
+
+    setUploadingSubBatch(true);
+    setUploadingImages((prev) => ({ ...prev, [startIndex]: true }));
+
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of selectedFiles) {
+        const url = await uploadToCloudinary(file);
+        if (url) {
+          uploadedUrls.push(url);
+        }
+      }
+
+      if (uploadedUrls.length > 0) {
+        setFormData((prev) => {
+          const nextImages = [...prev.images];
+
+          nextImages[startIndex] = uploadedUrls[0]!;
+
+          let extraIdx = 1;
+          while (extraIdx < uploadedUrls.length) {
+            const emptyIdx = nextImages.findIndex((u, idx) => idx > startIndex && (!u || !u.trim()));
+            if (emptyIdx !== -1) {
+              nextImages[emptyIdx] = uploadedUrls[extraIdx]!;
+            } else {
+              nextImages.push(uploadedUrls[extraIdx]!);
+            }
+            extraIdx++;
+          }
+
+          return {
+            ...prev,
+            images: nextImages,
+          };
+        });
+      }
+    } finally {
+      setUploadingImages((prev) => ({ ...prev, [startIndex]: false }));
+      setUploadingSubBatch(false);
+    }
+  };
+
+  const handleAddSubImageSlot = () => {
+    if (formData.images.length >= MAX_SUB_IMAGES) {
+      alert(`Không được thêm quá ${MAX_SUB_IMAGES} ô ảnh phụ!`);
+      return;
+    }
+    setFormData((prev) => ({ ...prev, images: [...prev.images, ''] }));
   };
 
   const handleRemoveSubImage = async (index: number) => {
@@ -215,7 +279,7 @@ export default function AdminProductsPage() {
       deleteCloudinaryImage(targetUrl);
     }
     const newImages = formData.images.filter((_, i) => i !== index);
-    setFormData((prev) => ({ ...prev, images: newImages }));
+    setFormData((prev) => ({ ...prev, images: newImages.length > 0 ? newImages : [''] }));
   };
 
   const fetchProducts = async () => {
@@ -533,6 +597,20 @@ export default function AdminProductsPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (uploadingSubBatch || uploadingFeatured) {
+      alert('Đang tải ảnh lên Cloudinary, vui lòng đợi hoàn tất rồi bấm lưu!');
+      return;
+    }
+
+    const sanitizedImages = formData.images
+      .map((u) => String(u || '').trim())
+      .filter(Boolean);
+
+    if (sanitizedImages.length > MAX_SUB_IMAGES) {
+      alert(`Không được lưu quá ${MAX_SUB_IMAGES} ảnh phụ! Vui lòng xóa bớt ảnh phụ.`);
+      return;
+    }
+
     if (formData.categories.length === 0) {
       alert('Vui lòng chọn ít nhất 1 danh mục cho sản phẩm!');
       return;
@@ -549,7 +627,9 @@ export default function AdminProductsPage() {
       const isEdit = Boolean(editingProduct);
       const url = '/api/admin/products';
       const method = isEdit ? 'PUT' : 'POST';
-      const payload = isEdit ? { id: editingProduct?.id, ...formData } : formData;
+      const payload = isEdit
+        ? { id: editingProduct?.id, ...formData, images: sanitizedImages }
+        : { ...formData, images: sanitizedImages };
 
       const res = await fetch(url, {
         method,
@@ -594,6 +674,8 @@ export default function AdminProductsPage() {
   useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm, categoryFilter]);
+
+  const activeSubImageCount = formData.images.filter((u) => Boolean(u && u.trim())).length;
 
   return (
     <div className="min-h-screen bg-neutral-950 p-3 sm:p-6 text-white">
@@ -890,7 +972,7 @@ export default function AdminProductsPage() {
           </>
         )}
 
-        {/* Modal Thêm / Sửa Sản Phẩm (Đã loại bỏ backdrop-blur để cuộn mượt không giựt lag) */}
+        {/* Modal Thêm / Sửa Sản Phẩm */}
         {isModalOpen && (
           <div className="fixed inset-0 z-[9999] flex items-start sm:items-center justify-center bg-black/90 p-2 sm:p-4 pt-12 sm:pt-4">
             <div className="max-h-[85dvh] sm:max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-neutral-800 bg-neutral-900 text-white shadow-2xl">
@@ -1052,11 +1134,22 @@ export default function AdminProductsPage() {
                   </div>
                 </div>
 
-                {/* 2. HÌNH ẢNH PHỤ */}
+                {/* 2. HÌNH ẢNH PHỤ (HỖ TRỢ CHỌN NHIỀU ẢNH, TỐI ĐA 10 ẢNH PHỤ) */}
                 <div className="space-y-3 border-t border-neutral-800 pt-4">
-                  <label className="text-sm font-semibold text-amber-400 block">
-                    2. Hình ảnh phụ (Product Images)
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-sm font-semibold text-amber-400">
+                      2. Hình ảnh phụ (Product Images)
+                    </label>
+                    <span className="text-[11px] text-neutral-400">
+                      Đã tải: <strong className="text-white">{activeSubImageCount}</strong>/{MAX_SUB_IMAGES}
+                    </span>
+                  </div>
+
+                  {uploadingSubBatch && (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300">
+                      ⏳ Đang tải các ảnh phụ lên Cloudinary...
+                    </div>
+                  )}
 
                   {formData.images.map((imgUrl, index) => (
                     <div key={index} className="flex items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-950 p-2.5">
@@ -1091,8 +1184,9 @@ export default function AdminProductsPage() {
                             <input
                               type="file"
                               accept="image/*"
+                              multiple
                               onChange={(e) => handleSubImageUpload(e, index)}
-                              disabled={Boolean(uploadingImages[index])}
+                              disabled={Boolean(uploadingImages[index]) || uploadingSubBatch}
                               className="hidden"
                             />
                           </label>
@@ -1114,10 +1208,9 @@ export default function AdminProductsPage() {
                   <div className="pt-1">
                     <button
                       type="button"
-                      onClick={() =>
-                        setFormData({ ...formData, images: [...formData.images, ''] })
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs font-semibold text-amber-400 hover:bg-neutral-800 transition"
+                      onClick={handleAddSubImageSlot}
+                      disabled={formData.images.length >= MAX_SUB_IMAGES}
+                      className="inline-flex items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs font-semibold text-amber-400 hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
                     >
                       + Thêm ô ảnh phụ
                     </button>
@@ -1324,7 +1417,7 @@ export default function AdminProductsPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || uploadingSubBatch || uploadingFeatured}
                     className="rounded bg-amber-500 px-4 py-2 text-xs font-semibold text-black hover:bg-amber-400 disabled:opacity-50 active:scale-95"
                   >
                     {submitting ? 'Đang lưu...' : editingProduct ? 'Lưu cập nhật' : 'Thêm mới'}
