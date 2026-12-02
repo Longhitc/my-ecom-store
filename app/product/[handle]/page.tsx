@@ -6,6 +6,7 @@ import ProductDetailClient from './ProductDetailClient';
 export const revalidate = 3600;
 
 const BASE_URL = 'https://depvaxinhshop.com';
+const DEFAULT_OG_IMAGE = `${BASE_URL}/logo.png`;
 
 async function getProductForMetadata(handle: string) {
   try {
@@ -29,7 +30,7 @@ function normalizeImageUrl(rawUrl: unknown): string {
   const value = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   if (!value) return '';
   if (value.startsWith('http://') || value.startsWith('https://')) {
-    return value;
+    return value.replace(/^http:\/\//i, 'https://');
   }
   return `${BASE_URL}${value.startsWith('/') ? '' : '/'}${value}`;
 }
@@ -44,25 +45,42 @@ export async function generateMetadata({
 
   if (!product) {
     return {
+      metadataBase: new URL(BASE_URL),
       title: 'Sản phẩm | Đẹp và Xinh Shop',
       description: 'Hệ thống thời trang và giày dép, phụ kiện',
+      openGraph: {
+        title: 'Sản phẩm | Đẹp và Xinh Shop',
+        description: 'Hệ thống thời trang và giày dép, phụ kiện',
+        url: `${BASE_URL}/product/${resolvedParams.handle}`,
+        siteName: 'Đẹp và Xinh Shop',
+        locale: 'vi_VN',
+        type: 'website',
+        images: [{ url: DEFAULT_OG_IMAGE, width: 1200, height: 630, alt: 'Đẹp và Xinh Shop' }],
+      },
     };
   }
 
-  const title = String(product.title || product.featured_image_alt || 'Sản phẩm mới');
-  const rawDescription = String(product.description || '').trim();
+  const title = String(product.title || product.featured_image_alt || 'Sản phẩm mới').trim();
+  const rawDescription = String(product.description || '')
+    .replace(/\s+/g, ' ')
+    .trim();
   const description =
     rawDescription.length > 0
       ? rawDescription.slice(0, 160)
       : `Xem chi tiết ${title} và mua sắm tại Đẹp và Xinh Shop.`;
 
-  const imageUrl = normalizeImageUrl(product.featured_image_url);
+  const normalizedImg = normalizeImageUrl(product.featured_image_url);
+  const imageUrl = normalizedImg || DEFAULT_OG_IMAGE;
   const productHandle = String(product.handle || product.id || resolvedParams.handle);
   const productUrl = `${BASE_URL}/product/${productHandle}`;
 
   return {
+    metadataBase: new URL(BASE_URL),
     title,
     description,
+    alternates: {
+      canonical: productUrl,
+    },
     openGraph: {
       title,
       description,
@@ -70,13 +88,20 @@ export async function generateMetadata({
       siteName: 'Đẹp và Xinh Shop',
       locale: 'vi_VN',
       type: 'website',
-      images: imageUrl ? [{ url: imageUrl, alt: title }] : [],
+      images: [
+        {
+          url: imageUrl,
+          width: 1200,
+          height: 1200,
+          alt: title,
+        },
+      ],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: imageUrl ? [imageUrl] : [],
+      images: [imageUrl],
     },
   };
 }
