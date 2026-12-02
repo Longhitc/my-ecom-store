@@ -199,10 +199,10 @@ export default function Navbar({ menu = [] }: NavbarProps) {
     >
       <AdminMenu user={customer} isMounted={isMounted} />
 
-      <nav className="relative z-[100] flex min-h-[48px] w-full items-stretch justify-between gap-3 bg-white px-3 dark:bg-black sm:px-4 lg:gap-6">
+      <nav className="relative z-[100] flex min-h-[48px] w-full items-stretch justify-between gap-2 bg-white px-2.5 dark:bg-black sm:px-3">
 
         {/* Cột Trái: Logo + Tên + Menu */}
-        <div className="flex shrink-0 items-stretch gap-3 lg:gap-4">
+        <div className="flex shrink-0 items-stretch gap-2 lg:gap-3">
           <div className="flex flex-none items-center md:hidden">
             <Suspense fallback={null}>
               <MobileMenu
@@ -226,7 +226,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
             className="flex shrink-0 items-center justify-center py-2"
           >
             <LogoSquare />
-            <div className="ml-2 hidden shrink-0 text-xs font-bold uppercase text-black dark:text-white xl:block">
+            <div className="ml-1.5 hidden shrink-0 text-xs font-bold uppercase text-black dark:text-white xl:block">
               ĐẸP VÀ XINH SHOP
             </div>
           </Link>
@@ -258,7 +258,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
                         setOpenMenu(null);
                         setHoveredMenu(null);
                       }}
-                      className={`flex h-full items-center gap-1 whitespace-nowrap px-3.5 text-xs font-medium transition-colors lg:text-sm ${
+                      className={`flex h-full items-center gap-1 whitespace-nowrap px-2 text-xs font-medium transition-colors lg:px-2.5 lg:text-sm ${
                         isHighlighted
                           ? 'bg-neutral-200 font-semibold text-black dark:bg-neutral-800 dark:text-white'
                           : 'bg-transparent text-neutral-700 hover:bg-neutral-200 hover:text-black dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white'
@@ -303,7 +303,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
         </div>
 
         {/* Khu vực giữa: MiniPlayer */}
-        <div className="mx-3 hidden shrink-0 items-center justify-center py-2 md:flex lg:mx-6">
+        <div className="ml-2 mr-3 hidden shrink-0 items-center justify-center py-2 md:flex lg:ml-4 lg:mr-5">
           <MiniPlayer variant="desktop" />
         </div>
 
@@ -321,21 +321,21 @@ export default function Navbar({ menu = [] }: NavbarProps) {
         </div>
 
         {/* Cột Phải: Giỏ hàng hiển thị trọn vẹn */}
-        <div className="flex shrink-0 items-center justify-end gap-1.5 py-2 text-xs sm:gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-1 py-2 text-xs sm:gap-1.5">
           {!isMounted ? (
             <div className="h-6 w-20" />
           ) : customer ? (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <Link
                 href="/account"
-                className="hidden max-w-[90px] truncate whitespace-nowrap text-xs font-medium text-neutral-800 transition-colors hover:text-amber-500 dark:text-neutral-200 md:inline-block"
+                className="hidden max-w-[84px] truncate whitespace-nowrap text-xs font-medium text-neutral-800 transition-colors hover:text-amber-500 dark:text-neutral-200 md:inline-block"
                 title={customer.name}
               >
                 {customer.name}
               </Link>
               <button
                 onClick={logout}
-                className="rounded bg-red-500/10 px-1.5 py-1 text-[10px] font-medium text-red-600 transition-colors hover:bg-red-500/20 dark:bg-red-500/20 dark:text-red-400"
+                className="rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] font-medium text-red-600 transition-colors hover:bg-red-500/20 dark:bg-red-500/20 dark:text-red-400"
               >
                 Thoát
               </button>
@@ -353,14 +353,14 @@ export default function Navbar({ menu = [] }: NavbarProps) {
           )}
           <Link
             href="/account"
-            className="flex items-center justify-center rounded-md border border-neutral-200 p-1.5 text-black transition-colors hover:bg-neutral-100 dark:border-neutral-800 dark:text-white dark:hover:bg-neutral-800"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-neutral-200 text-black transition-colors hover:bg-neutral-100 dark:border-neutral-800 dark:text-white dark:hover:bg-neutral-800"
             title="Tài khoản"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-4 w-4">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-3.5 w-3.5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
             </svg>
           </Link>
-          <div className="shrink-0">
+          <div className="origin-right scale-90 shrink-0">
             <OpenCart />
           </div>
         </div>

@@ -1,28 +1,27 @@
 "use client";
 
-import { Dialog, Transition } from "@headlessui/react";
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
-
 import { Bars3Icon } from "@heroicons/react/24/outline";
 import { Menu } from "lib/shopify/types";
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 function getMenuIcon(path: string, title: string) {
   const p = path.toLowerCase();
   const t = title.toLowerCase();
 
-  if (p.includes('trang-chu') || t.includes('trang chủ') || p === '/search') return '🏠';
-  if (p.includes('nam') && p.includes('nu')) return '👫';
-  if (p.includes('nam')) return '👔';
-  if (p.includes('nu') || p.includes('vay') || p.includes('ao-nu')) return '👗';
-  if (p.includes('tre-em') || t.includes('trẻ em')) return '👶';
-  if (p.includes('crocs') || p.includes('giay')) return '👟';
-  if (p.includes('phu-kien') || p.includes('pk')) return '👜';
-  if (p.includes('giai-tri') || p.includes('music')) return '🎵';
-  if (p.includes('order')) return '📦';
-  if (p.includes('co-san')) return '✨';
-  return '✦';
+  if (p.includes("trang-chu") || t.includes("trang chủ") || p === "/search") return "🏠";
+  if (p.includes("nam") && p.includes("nu")) return "👫";
+  if (p.includes("nam")) return "👔";
+  if (p.includes("nu") || p.includes("vay") || p.includes("ao-nu")) return "👗";
+  if (p.includes("tre-em") || t.includes("trẻ em")) return "👶";
+  if (p.includes("crocs") || p.includes("giay")) return "👟";
+  if (p.includes("phu-kien") || p.includes("pk")) return "👜";
+  if (p.includes("giai-tri") || p.includes("music")) return "🎵";
+  if (p.includes("order")) return "📦";
+  if (p.includes("co-san")) return "✨";
+  return "✦";
 }
 
 interface MobileMenuProps {
@@ -33,6 +32,7 @@ interface MobileMenuProps {
 export default function MobileMenu({ menu, isAdmin = false }: MobileMenuProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [isMounted, setIsMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [openSubMenus, setOpenSubMenus] = useState<Record<string, boolean>>({});
   const [headerBottom, setHeaderBottom] = useState<number>(isAdmin ? 145 : 64);
@@ -48,19 +48,28 @@ export default function MobileMenu({ menu, isAdmin = false }: MobileMenuProps) {
     setHeaderBottom(isAdmin ? 145 : 64);
   };
 
-  const openMobileMenu = () => {
-    syncHeaderOffset();
-    setIsOpen(true);
+  const toggleMobileMenu = () => {
+    setIsOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        syncHeaderOffset();
+      }
+      return next;
+    });
   };
 
   const closeMobileMenu = () => setIsOpen(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
     syncHeaderOffset();
 
     const handleResize = () => {
-      if (window.innerWidth > 768) {
+      if (window.innerWidth >= 768) {
         setIsOpen(false);
         return;
       }
@@ -76,47 +85,26 @@ export default function MobileMenu({ menu, isAdmin = false }: MobileMenuProps) {
   }, [pathname, searchParams]);
 
   const toggleSubMenu = (title: string) => {
-    setOpenSubMenus(prev => ({ ...prev, [title]: !prev[title] }));
+    setOpenSubMenus((prev) => ({ ...prev, [title]: !prev[title] }));
   };
 
-  return (
-    <>
-      <button
-        type="button"
-        onClick={openMobileMenu}
-        aria-label="Open mobile menu"
-        className="flex h-11 w-11 items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 text-black shadow-sm transition-colors dark:border-neutral-700 dark:bg-neutral-900 dark:text-white md:hidden"
-      >
-        <Bars3Icon className="h-5 w-5" />
-      </button>
-      <Transition show={isOpen}>
-        <Dialog onClose={closeMobileMenu} className="relative z-50">
-          <Transition.Child
-            as={Fragment}
-            enter="transition-all ease-in-out duration-300"
-            enterFrom="opacity-0 backdrop-blur-none"
-            enterTo="opacity-100 backdrop-blur-md"
-            leave="transition-all ease-in-out duration-200"
-            leaveFrom="opacity-100 backdrop-blur-md"
-            leaveTo="opacity-0 backdrop-blur-none"
-          >
-            <div className="fixed inset-0 bg-black/60" aria-hidden="true" />
-          </Transition.Child>
-          <Transition.Child
-            as={Fragment}
-            enter="transition-all ease-in-out duration-300"
-            enterFrom="translate-x-[-100%]"
-            enterTo="translate-x-0"
-            leave="transition-all ease-in-out duration-200"
-            leaveFrom="translate-x-0"
-            leaveTo="translate-x-[-100%]"
-          >
-            <Dialog.Panel
+  const drawerContent =
+    isMounted && isOpen
+      ? createPortal(
+          <div className="fixed inset-x-0 bottom-0 z-[90] md:hidden" style={{ top: `${headerBottom}px` }}>
+            <div
+              onClick={closeMobileMenu}
+              className="fixed inset-x-0 bottom-0 bg-black/45"
+              style={{ top: `${headerBottom}px` }}
+              aria-hidden="true"
+            />
+
+            <aside
               style={{
                 top: `${headerBottom}px`,
                 height: `calc(100dvh - ${headerBottom}px)`,
               }}
-              className="fixed bottom-0 left-0 right-0 flex w-full flex-col overflow-y-auto border-t border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-950"
+              className="fixed bottom-0 left-0 right-0 z-[95] flex w-full flex-col overflow-y-auto border-t border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-950"
             >
               <div className="p-4 pt-4 pb-12">
                 <ul className="flex w-full flex-col gap-2.5">
@@ -155,7 +143,7 @@ export default function MobileMenu({ menu, isAdmin = false }: MobileMenuProps) {
                                 viewBox="0 0 24 24"
                                 strokeWidth="2.5"
                                 stroke="currentColor"
-                                className={`h-4 w-4 transition-transform duration-300 ${isSubOpen ? 'rotate-180 text-amber-500' : ''}`}
+                                className={`h-4 w-4 transition-transform duration-300 ${isSubOpen ? "rotate-180 text-amber-500" : ""}`}
                               >
                                 <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
                               </svg>
@@ -173,7 +161,7 @@ export default function MobileMenu({ menu, isAdmin = false }: MobileMenuProps) {
                                   onClick={closeMobileMenu}
                                   className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-amber-500 dark:text-neutral-400 dark:hover:bg-neutral-800/60 dark:hover:text-amber-400"
                                 >
-                                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                                   <span className="truncate">{subItem.title}</span>
                                 </Link>
                               </li>
@@ -185,11 +173,29 @@ export default function MobileMenu({ menu, isAdmin = false }: MobileMenuProps) {
                   })}
                 </ul>
               </div>
-            </Dialog.Panel>
-          </Transition.Child>
-        </Dialog>
-      </Transition>
+            </aside>
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={toggleMobileMenu}
+        aria-label="Toggle mobile menu"
+        aria-expanded={isOpen}
+        className={`flex h-11 w-11 items-center justify-center rounded-xl border text-black shadow-sm transition-colors dark:text-white md:hidden ${
+          isOpen
+            ? "border-amber-500/60 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+            : "border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900"
+        }`}
+      >
+        <Bars3Icon className="h-5 w-5" />
+      </button>
+
+      {drawerContent}
     </>
   );
 }
-
