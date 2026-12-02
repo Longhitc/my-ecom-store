@@ -102,6 +102,41 @@ async function getProductsData(query?: string, page: number = 1, pageSize: numbe
   }
 }
 
+function getPaginationNumbers(currentPage: number, totalPages: number) {
+  const delta = 1;
+  const range: (number | string)[] = [];
+  const rangeWithDots: (number | string)[] = [];
+
+  range.push(1);
+
+  for (let i = currentPage - delta; i <= currentPage + delta; i++) {
+    if (i < totalPages && i > 1) {
+      range.push(i);
+    }
+  }
+
+  if (totalPages > 1) {
+    range.push(totalPages);
+  }
+
+  let l: number | undefined;
+  for (const i of range) {
+    if (typeof i === 'number') {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1);
+        } else if (i - l > 2) {
+          rangeWithDots.push('...');
+        }
+      }
+      rangeWithDots.push(i);
+      l = i;
+    }
+  }
+
+  return rangeWithDots;
+}
+
 export default async function SearchPage(props: {
   searchParams?: Promise<{ q?: string; sort?: string; page?: string }>;
 }) {
@@ -123,8 +158,10 @@ export default async function SearchPage(props: {
     return `/search?${params.toString()}`;
   };
 
+  const paginationPages = getPaginationNumbers(currentPage, totalPages);
+
   return (
-    <section className="mx-auto max-w-screen-2xl px-3 py-3 sm:px-4 md:px-6 md:py-4 space-y-6">
+    <section className="pt-4 pb-10 sm:pt-6 sm:pb-12">
       {currentProducts.length === 0 ? (
         <p className="py-12 text-center text-neutral-400 text-sm">Không tìm thấy sản phẩm nào.</p>
       ) : (
@@ -185,45 +222,54 @@ export default async function SearchPage(props: {
           </Grid>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 pt-6 border-t border-neutral-200 dark:border-neutral-800">
+            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 mt-8 sm:mt-10">
               {currentPage > 1 ? (
                 <Link
                   href={createPageUrl(currentPage - 1)}
-                  className="px-3 py-1.5 rounded border border-neutral-300 dark:border-neutral-700 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                  className="px-2 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 whitespace-nowrap transition"
                 >
                   ← Trang trước
                 </Link>
               ) : (
-                <span className="px-3 py-1.5 rounded border border-neutral-200 dark:border-neutral-800 text-xs font-medium text-neutral-300 dark:text-neutral-700 cursor-not-allowed">
+                <span className="px-2 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 whitespace-nowrap cursor-not-allowed">
                   ← Trang trước
                 </span>
               )}
 
-              <div className="flex items-center gap-1 px-2">
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+              {paginationPages.map((page, index) => {
+                if (page === '...') {
+                  return (
+                    <span key={`dots-${index}`} className="px-1 sm:px-2 py-1.5 text-xs text-neutral-400">
+                      ...
+                    </span>
+                  );
+                }
+
+                const isCurrent = page === currentPage;
+                return (
                   <Link
-                    key={p}
-                    href={createPageUrl(p)}
-                    className={`w-8 h-8 flex items-center justify-center rounded text-xs font-bold transition-colors ${
-                      p === currentPage
-                        ? 'bg-blue-600 text-white shadow'
-                        : 'border border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                    key={page}
+                    href={createPageUrl(Number(page))}
+                    className={`min-w-[28px] h-[30px] sm:min-w-[36px] sm:h-[36px] px-1 flex items-center justify-center rounded-lg border text-xs font-semibold transition ${
+                      isCurrent
+                        ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
+                        : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200'
                     }`}
                   >
-                    {p}
+                    {page}
                   </Link>
-                ))}
-              </div>
+                );
+              })}
 
               {currentPage < totalPages ? (
                 <Link
                   href={createPageUrl(currentPage + 1)}
-                  className="px-3 py-1.5 rounded border border-neutral-300 dark:border-neutral-700 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                  className="px-2 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 whitespace-nowrap transition"
                 >
                   Trang sau →
                 </Link>
               ) : (
-                <span className="px-3 py-1.5 rounded border border-neutral-200 dark:border-neutral-800 text-xs font-medium text-neutral-300 dark:text-neutral-700 cursor-not-allowed">
+                <span className="px-2 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 whitespace-nowrap cursor-not-allowed">
                   Trang sau →
                 </span>
               )}
