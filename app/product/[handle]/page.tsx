@@ -29,10 +29,18 @@ async function getProductForMetadata(handle: string) {
 function normalizeImageUrl(rawUrl: unknown): string {
   const value = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   if (!value) return '';
-  if (value.startsWith('http://') || value.startsWith('https://')) {
-    return value.replace(/^http:\/\//i, 'https://');
+
+  let normalized =
+    value.startsWith('http://') || value.startsWith('https://')
+      ? value.replace(/^http:\/\//i, 'https://')
+      : `${BASE_URL}${value.startsWith('/') ? '' : '/'}${value}`;
+
+  // Bot mạng xã hội (Messenger/Zalo) kén định dạng .avif -> xuất .jpg cho og:image
+  if (/\.avif(\?.*)?$/i.test(normalized)) {
+    normalized = normalized.replace(/\.avif(\?.*)?$/i, '.jpg$1');
   }
-  return `${BASE_URL}${value.startsWith('/') ? '' : '/'}${value}`;
+
+  return normalized;
 }
 
 export async function generateMetadata({
