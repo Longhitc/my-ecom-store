@@ -161,15 +161,17 @@ function SubMenuItem({ subItem, onClose }: { subItem: MenuItem; onClose: () => v
         onClick={onClose}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-xs font-semibold transition-all ${
+        className={`flex w-full items-center gap-2.5 px-3.5 py-2 text-xs font-medium transition-colors ${
           isHovered
-            ? 'bg-neutral-200 text-amber-600 dark:bg-neutral-800 dark:text-amber-400'
-            : 'text-neutral-700 dark:text-neutral-300'
+            ? 'bg-neutral-200 font-semibold text-black dark:bg-neutral-800 dark:text-white'
+            : 'text-neutral-700 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-800'
         }`}
       >
-        <span className={`h-2 w-2 shrink-0 rounded-full transition-colors ${
-          isHovered ? 'bg-amber-500' : 'bg-neutral-400 dark:bg-neutral-500'
-        }`}></span>
+        <span
+          className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
+            isHovered ? 'bg-amber-500' : 'bg-neutral-400 dark:bg-neutral-500'
+          }`}
+        ></span>
         <span className="truncate">{subItem.title}</span>
       </Link>
     </li>
@@ -183,6 +185,7 @@ interface NavbarProps {
 export default function Navbar({ menu = [] }: NavbarProps) {
   const { customer, logout } = useAuth();
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [hoveredMenu, setHoveredMenu] = useState<string | null>(null);
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
@@ -190,14 +193,17 @@ export default function Navbar({ menu = [] }: NavbarProps) {
   }, []);
 
   return (
-    <header suppressHydrationWarning className="sticky top-0 z-[100] mb-2 w-full bg-white shadow-sm dark:bg-black sm:mb-3">
+    <header
+      suppressHydrationWarning
+      className="sticky top-0 z-[100] mb-2 w-full border-b border-neutral-200/80 bg-white shadow-[0_1px_6px_rgba(0,0,0,0.03)] dark:border-neutral-800/80 dark:bg-black sm:mb-3"
+    >
       <AdminMenu user={customer} isMounted={isMounted} />
 
-      <nav className="relative z-[100] flex w-full items-center justify-between px-3 py-2.5 sm:px-4">
+      <nav className="relative z-[100] flex min-h-[48px] w-full items-stretch justify-between gap-3 bg-white px-3 dark:bg-black sm:px-4 lg:gap-6">
 
         {/* Cột Trái: Logo + Tên + Menu */}
-        <div className="flex shrink-0 items-center gap-2 lg:gap-4">
-          <div className="block flex-none md:hidden">
+        <div className="flex shrink-0 items-stretch gap-3 lg:gap-4">
+          <div className="flex flex-none items-center md:hidden">
             <Suspense fallback={null}>
               <MobileMenu
                 isAdmin={Boolean(
@@ -217,7 +223,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
           <Link
             href="/"
             prefetch={true}
-            className="flex shrink-0 items-center justify-center"
+            className="flex shrink-0 items-center justify-center py-2"
           >
             <LogoSquare />
             <div className="ml-2 hidden shrink-0 text-xs font-bold uppercase text-black dark:text-white xl:block">
@@ -226,23 +232,37 @@ export default function Navbar({ menu = [] }: NavbarProps) {
           </Link>
 
           {menu.length ? (
-            <ul className="hidden gap-2.5 text-sm md:flex md:items-center lg:gap-3">
+            <ul className="hidden items-stretch overflow-visible bg-transparent md:flex">
               {menu.map((item) => {
                 const hasChildren = item.items && item.items.length > 0;
                 const isOpen = openMenu === item.title;
+                const isHighlighted = isOpen || hoveredMenu === item.title;
 
                 return (
                   <li
                     key={item.title}
-                    className="relative py-2"
-                    onMouseEnter={() => hasChildren && setOpenMenu(item.title)}
-                    onMouseLeave={() => hasChildren && setOpenMenu(null)}
+                    className="relative flex items-stretch"
+                    onMouseEnter={() => {
+                      setHoveredMenu(item.title);
+                      if (hasChildren) setOpenMenu(item.title);
+                    }}
+                    onMouseLeave={() => {
+                      setHoveredMenu((prev) => (prev === item.title ? null : prev));
+                      if (hasChildren) setOpenMenu((prev) => (prev === item.title ? null : prev));
+                    }}
                   >
                     <Link
                       href={item.path}
                       prefetch={true}
-                      onClick={() => setOpenMenu(null)}
-                      className="flex items-center gap-1 whitespace-nowrap text-xs font-medium text-neutral-700 transition-colors hover:text-black dark:text-neutral-400 dark:hover:text-white lg:text-sm"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        setHoveredMenu(null);
+                      }}
+                      className={`flex h-full items-center gap-1 whitespace-nowrap px-3.5 text-xs font-medium transition-colors lg:text-sm ${
+                        isHighlighted
+                          ? 'bg-neutral-200 font-semibold text-black dark:bg-neutral-800 dark:text-white'
+                          : 'bg-transparent text-neutral-700 hover:bg-neutral-200 hover:text-black dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white'
+                      }`}
                     >
                       {item.title}
                       {hasChildren && (
@@ -260,18 +280,19 @@ export default function Navbar({ menu = [] }: NavbarProps) {
                     </Link>
 
                     {hasChildren && isOpen && (
-                      <div className="absolute left-0 top-full z-[999999] w-52 pt-1">
-                        <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white p-1.5 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
-                          <ul className="flex flex-col gap-1">
-                            {item.items!.map((subItem) => (
-                              <SubMenuItem
-                                key={subItem.title}
-                                subItem={subItem}
-                                onClose={() => setOpenMenu(null)}
-                              />
-                            ))}
-                          </ul>
-                        </div>
+                      <div className="absolute left-0 top-full z-[999999] w-52 bg-white shadow-[0_8px_20px_-4px_rgba(0,0,0,0.08)] dark:bg-neutral-900">
+                        <ul className="flex flex-col py-1">
+                          {item.items!.map((subItem) => (
+                            <SubMenuItem
+                              key={subItem.title}
+                              subItem={subItem}
+                              onClose={() => {
+                                setOpenMenu(null);
+                                setHoveredMenu(null);
+                              }}
+                            />
+                          ))}
+                        </ul>
                       </div>
                     )}
                   </li>
@@ -282,12 +303,12 @@ export default function Navbar({ menu = [] }: NavbarProps) {
         </div>
 
         {/* Khu vực giữa: MiniPlayer */}
-        <div className="hidden shrink-0 items-center justify-center px-1 md:flex">
+        <div className="mx-3 hidden shrink-0 items-center justify-center py-2 md:flex lg:mx-6">
           <MiniPlayer variant="desktop" />
         </div>
 
         {/* Khu vực Mobile User */}
-        <div className="flex flex-1 items-center justify-center px-1 md:hidden">
+        <div className="flex flex-1 items-center justify-center px-1 py-2 md:hidden">
           {isMounted && customer ? (
             <Link
               href="/account"
@@ -300,7 +321,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
         </div>
 
         {/* Cột Phải: Giỏ hàng hiển thị trọn vẹn */}
-        <div className="flex shrink-0 items-center justify-end gap-1.5 text-xs sm:gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-1.5 py-2 text-xs sm:gap-2">
           {!isMounted ? (
             <div className="h-6 w-20" />
           ) : customer ? (
