@@ -2,20 +2,36 @@ import { db } from 'lib/turso';
 import type { Metadata } from 'next';
 import ProductDetailClient from './ProductDetailClient';
 
-// QUAN TRỌNG: Cache lại metadata trong 1 giờ để Zalo Bot quét phản hồi trong tích tắc, không bị timeout
+// Cache metadata để bot Zalo / Messenger phản hồi nhanh, tránh timeout
 export const revalidate = 3600;
+
+const BASE_URL = 'https://depvaxinhshop.com';
 
 async function getProductForMetadata(handle: string) {
   try {
     const result = await db.execute({
-      sql: `SELECT * FROM products WHERE handle = ? OR id = ? LIMIT 1`,
-      args: [handle, handle]
+      sql: `
+        SELECT id, handle, title, description, featured_image_url, featured_image_alt
+        FROM products
+        WHERE handle = ? OR id = ?
+        LIMIT 1
+      `,
+      args: [handle, handle],
     });
     return result.rows[0] || null;
   } catch (error) {
     console.error('Lỗi lấy metadata sản phẩm:', error);
     return null;
   }
+}
+
+function normalizeImageUrl(rawUrl: unknown): string {
+  const value = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!value) return '';
+  if (value.startsWith('http://') || value.startsWith('https://')) {
+    return value;
+  }
+  return `${BASE_URL}${value.startsWith('/') ? '' : '/'}${value}`;
 }
 
 export async function generateMetadata({
@@ -33,25 +49,16 @@ export async function generateMetadata({
     };
   }
 
-  let imageUrl = product.featured_image_url || product.image_url || '';
-  if (!imageUrl && product.images) {
-    try {
-      const parsedImages = typeof product.images === 'string' ? JSON.parse(product.images) : product.images;
-      if (Array.isArray(parsedImages) && parsedImages.length > 0) {
-        imageUrl = parsedImages[0];
-      }
-    } catch (e) {
-      imageUrl = '';
-    }
-  }
+  const title = String(product.title || product.featured_image_alt || 'Sản phẩm mới');
+  const rawDescription = String(product.description || '').trim();
+  const description =
+    rawDescription.length > 0
+      ? rawDescription.slice(0, 160)
+      : `Xem chi tiết ${title} và mua sắm tại Đẹp và Xinh Shop.`;
 
-  const baseUrl = 'https://depvaxinhshop.com';
-  if (imageUrl && !imageUrl.startsWith('http')) {
-    imageUrl = `${baseUrl}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
-  }
-
-  const title = String(product.title || product.name || 'Sản phẩm mới');
-  const description = String(product.description || 'Xem chi tiết sản phẩm và mua sắm tại Đẹp và Xinh Shop.');
+  const imageUrl = normalizeImageUrl(product.featured_image_url);
+  const productHandle = String(product.handle || product.id || resolvedParams.handle);
+  const productUrl = `${BASE_URL}/product/${productHandle}`;
 
   return {
     title,
@@ -59,8 +66,11 @@ export async function generateMetadata({
     openGraph: {
       title,
       description,
-      images: imageUrl ? [{ url: imageUrl }] : [],
+      url: productUrl,
+      siteName: 'Đẹp và Xinh Shop',
+      locale: 'vi_VN',
       type: 'website',
+      images: imageUrl ? [{ url: imageUrl, alt: title }] : [],
     },
     twitter: {
       card: 'summary_large_image',
