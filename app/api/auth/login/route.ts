@@ -2,26 +2,52 @@ import bcrypt from 'bcryptjs';
 import { NextResponse } from 'next/server';
 import { db } from '../../../../lib/turso';
 
+function normalizePhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('84') && digits.length >= 11) {
+    return '0' + digits.slice(2);
+  }
+  return digits;
+}
+
 export async function POST(request: Request) {
   try {
-    const { email, password } = await request.json();
+    const body = await request.json();
+    const rawInput = String(body?.identifier ?? body?.email ?? body?.phone ?? '').trim();
+    const password = String(body?.password ?? '');
 
-    if (!email || !password) {
+    if (!rawInput || !password) {
       return NextResponse.json(
-        { message: 'Vui lòng nhập đầy đủ email và mật khẩu!' },
+        { message: 'Vui lòng nhập đầy đủ số điện thoại hoặc email và mật khẩu!' },
         { status: 400 }
       );
     }
 
-    // 1. Tìm khách hàng trong bảng customers
-    const result = await db.execute({
-      sql: 'SELECT id, name, phone, email, password, is_admin FROM customers WHERE email = ?',
-      args: [email],
-    });
+    const isEmailInput = rawInput.includes('@');
+    const normalizedEmail = rawInput.toLowerCase();
+    const normalizedPhone = normalizePhone(rawInput);
+
+    // 1. Tìm khách hàng trong bảng customers theo email hoặc số điện thoại
+    const result = isEmailInput
+      ? await db.execute({
+          sql: 'SELECT id, name, phone, email, password, is_admin FROM customers WHERE LOWER(email) = ? LIMIT 1',
+          args: [normalizedEmail],
+        })
+      : await db.execute({
+          sql: `
+            SELECT id, name, phone, email, password, is_admin
+            FROM customers
+            WHERE phone = ?
+               OR REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '.', '') = ?
+               OR LOWER(email) = ?
+            LIMIT 1
+          `,
+          args: [rawInput, normalizedPhone, normalizedEmail],
+        });
 
     if (!result.rows.length || !result.rows[0]) {
       return NextResponse.json(
-        { message: 'Email hoặc mật khẩu không chính xác!' },
+        { message: 'Số điện thoại/Email hoặc mật khẩu không chính xác!' },
         { status: 400 }
       );
     }
@@ -36,7 +62,7 @@ export async function POST(request: Request) {
 
     if (!isPasswordMatch) {
       return NextResponse.json(
-        { message: 'Email hoặc mật khẩu không chính xác!' },
+        { message: 'Số điện thoại/Email hoặc mật khẩu không chính xác!' },
         { status: 400 }
       );
     }
@@ -82,9 +108,9 @@ export async function POST(request: Request) {
     const customerData = {
       id: String(customer.id),
       name: String(customer.name),
-      email: String(customer.email),
+      email: String(customer.email || ''),
       phone: String(customer.phone || ''),
-      is_admin: isAdminUser, // true/false chuẩn xác
+      is_admin: isAdminUser,
       admin: adminInfo,
     };
 

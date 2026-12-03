@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 export default function LoginPage() {
   const { setCustomer } = useAuth();
-  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [formData, setFormData] = useState({ identifier: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -23,18 +23,19 @@ export default function LoginPage() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          identifier: formData.identifier.trim(),
+          password: formData.password,
+        }),
       });
 
       const data = await res.json();
 
       if (res.ok) {
-        // 1. Cập nhật ngay state Customer vào AuthContext
         if (setCustomer && data.customer) {
           setCustomer(data.customer);
         }
 
-        // 2. Tải lại toàn bộ trang chủ để hiển thị thanh Admin ngay lập tức
         window.location.href = '/';
       } else {
         setError(data.message || 'Đăng nhập thất bại!');
@@ -52,7 +53,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md rounded-xl border border-gray-800 bg-zinc-900 p-8 shadow-2xl">
         <h2 className="text-center text-2xl font-bold">Đăng nhập</h2>
         <p className="mt-1 text-center text-sm text-gray-400">
-          Nhập thông tin tài khoản để truy cập
+          Nhập số điện thoại hoặc email để truy cập
         </p>
 
         {error && (
@@ -63,15 +64,17 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-300">Email</label>
+            <label className="block text-sm font-medium text-gray-300">
+              Số điện thoại hoặc Email
+            </label>
             <input
-              type="email"
-              name="email"
+              type="text"
+              name="identifier"
               required
-              placeholder="example@gmail.com"
-              value={formData.email}
+              placeholder="0912345678 hoặc example@gmail.com"
+              value={formData.identifier}
               onChange={handleChange}
-              className="mt-1 w-full rounded-lg border border-gray-700 bg-black p-3 text-white focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-gray-700 bg-black p-3 text-white placeholder-gray-500 focus:border-blue-500 focus:outline-none"
             />
           </div>
 
@@ -84,8 +87,16 @@ export default function LoginPage() {
               placeholder="••••••••"
               value={formData.password}
               onChange={handleChange}
-              className="mt-1 w-full rounded-lg border border-gray-700 bg-black p-3 text-white focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-gray-700 bg-black p-3 text-white placeholder-gray-500 focus:border-blue-500 focus:outline-none"
             />
+            <div className="mt-2 flex justify-end">
+              <Link
+                href="/forgot-password"
+                className="text-xs text-blue-400 hover:text-blue-300 hover:underline"
+              >
+                Quên mật khẩu?
+              </Link>
+            </div>
           </div>
 
           <button
