@@ -3,7 +3,7 @@
 import ProductStatusToggle from 'components/admin/ProductStatusToggle';
 import { useEffect, useState } from 'react';
 
-const MAX_SUB_IMAGES = 10; // Cho phép tối đa 10 ảnh phụ, trên 10 ảnh báo lỗi & hủy ngay
+const MAX_SUB_IMAGES_PER_BATCH = 10; // Giới hạn tối đa 10 ảnh phụ cho mỗi lần chọn tải lên
 
 interface CategoryOption {
   title: string;
@@ -204,22 +204,10 @@ export default function AdminProductsPage() {
     const selectedFiles = Array.from(fileList);
     e.target.value = '';
 
-    // Đếm số ảnh phụ đã có URL thực tế
-    const existingUploadedCount = formData.images.filter((u) => Boolean(u && u.trim())).length;
-    const isReplacingExistingSlot = Boolean(formData.images[startIndex] && formData.images[startIndex].trim());
-
-    // Nếu thay đúng 1 ô đã có ảnh bằng 1 ảnh mới thì số lượng giữ nguyên
-    const baseCount =
-      isReplacingExistingSlot && selectedFiles.length === 1
-        ? Math.max(0, existingUploadedCount - 1)
-        : existingUploadedCount;
-
-    const totalAfterUpload = baseCount + selectedFiles.length;
-
-    // Vượt quá 10 ảnh phụ: báo lỗi ngay và hủy toàn bộ tiến trình upload (không upload ảnh nào)
-    if (totalAfterUpload > MAX_SUB_IMAGES) {
+    // Giới hạn tối đa 10 ảnh phụ cho mỗi lần chọn tải lên
+    if (selectedFiles.length > MAX_SUB_IMAGES_PER_BATCH) {
       alert(
-        `Không được chọn quá ${MAX_SUB_IMAGES} ảnh phụ! Hiện đang có ${existingUploadedCount} ảnh, bạn chọn thêm ${selectedFiles.length} ảnh (tổng ${totalAfterUpload} ảnh). Đã hủy tải lên.`
+        `Mỗi lần chỉ được chọn tải lên tối đa ${MAX_SUB_IMAGES_PER_BATCH} ảnh phụ! Bạn đang chọn ${selectedFiles.length} ảnh. Đã hủy tải lên.`
       );
       return;
     }
@@ -266,10 +254,6 @@ export default function AdminProductsPage() {
   };
 
   const handleAddSubImageSlot = () => {
-    if (formData.images.length >= MAX_SUB_IMAGES) {
-      alert(`Không được thêm quá ${MAX_SUB_IMAGES} ô ảnh phụ!`);
-      return;
-    }
     setFormData((prev) => ({ ...prev, images: [...prev.images, ''] }));
   };
 
@@ -605,11 +589,6 @@ export default function AdminProductsPage() {
     const sanitizedImages = formData.images
       .map((u) => String(u || '').trim())
       .filter(Boolean);
-
-    if (sanitizedImages.length > MAX_SUB_IMAGES) {
-      alert(`Không được lưu quá ${MAX_SUB_IMAGES} ảnh phụ! Vui lòng xóa bớt ảnh phụ.`);
-      return;
-    }
 
     if (formData.categories.length === 0) {
       alert('Vui lòng chọn ít nhất 1 danh mục cho sản phẩm!');
@@ -1134,14 +1113,14 @@ export default function AdminProductsPage() {
                   </div>
                 </div>
 
-                {/* 2. HÌNH ẢNH PHỤ (HỖ TRỢ CHỌN NHIỀU ẢNH, TỐI ĐA 10 ẢNH PHỤ) */}
+                {/* 2. HÌNH ẢNH PHỤ (TỐI ĐA 10 ẢNH / LẦN TẢI, KHÔNG GIỚI HẠN TỔNG ẢNH SẢN PHẨM) */}
                 <div className="space-y-3 border-t border-neutral-800 pt-4">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-sm font-semibold text-amber-400">
                       2. Hình ảnh phụ (Product Images)
                     </label>
                     <span className="text-[11px] text-neutral-400">
-                      Đã tải: <strong className="text-white">{activeSubImageCount}</strong>/{MAX_SUB_IMAGES}
+                      Đã tải: <strong className="text-white">{activeSubImageCount}</strong> ảnh (tối đa {MAX_SUB_IMAGES_PER_BATCH} ảnh/lần tải)
                     </span>
                   </div>
 
@@ -1209,8 +1188,7 @@ export default function AdminProductsPage() {
                     <button
                       type="button"
                       onClick={handleAddSubImageSlot}
-                      disabled={formData.images.length >= MAX_SUB_IMAGES}
-                      className="inline-flex items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs font-semibold text-amber-400 hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                      className="inline-flex items-center gap-1 rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs font-semibold text-amber-400 hover:bg-neutral-800 transition"
                     >
                       + Thêm ô ảnh phụ
                     </button>
@@ -1405,7 +1383,6 @@ export default function AdminProductsPage() {
                     </button>
                   </div>
                 </div>
-
                 {/* Footer Buttons */}
                 <div className="flex justify-end gap-2 border-t border-neutral-800 pt-3">
                   <button

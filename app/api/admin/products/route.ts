@@ -2,8 +2,6 @@ import { createClient } from '@libsql/client';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
-const MAX_SUB_IMAGES = 10; // Cho phép tối đa 10 ảnh phụ
-
 const db = createClient({
   url: process.env.TURSO_DATABASE_URL || '',
   authToken: process.env.TURSO_AUTH_TOKEN || '',
@@ -241,13 +239,6 @@ export async function POST(req: Request) {
       ? images.map((img) => String(img || '').trim()).filter(Boolean)
       : [];
 
-    if (sanitizedImages.length > MAX_SUB_IMAGES) {
-      return NextResponse.json(
-        { error: `Không được lưu quá ${MAX_SUB_IMAGES} ảnh phụ` },
-        { status: 400 }
-      );
-    }
-
     const actor = await getActorFromSession();
     const now = Date.now();
     const productId = `prod-${now}`;
@@ -356,13 +347,6 @@ export async function PUT(req: Request) {
     const nextImages = Array.isArray(images)
       ? images.map((u) => String(u || '').trim()).filter(Boolean)
       : [];
-
-    if (nextImages.length > MAX_SUB_IMAGES) {
-      return NextResponse.json(
-        { error: `Không được lưu quá ${MAX_SUB_IMAGES} ảnh phụ` },
-        { status: 400 }
-      );
-    }
 
     const actor = await getActorFromSession();
 
