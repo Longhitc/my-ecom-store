@@ -4,6 +4,8 @@ import { db } from 'lib/turso';
 import type { Metadata } from "next";
 import Link from 'next/link';
 
+export const revalidate = 900;
+
 const PAGE_SIZE = 20;
 
 export async function generateMetadata(props: {
@@ -37,8 +39,10 @@ export async function generateMetadata(props: {
   };
 }
 
-function getMinuteVnTimestamp(): string {
-  return new Date()
+function getBucketedVnTimestamp(bucketMinutes = 5): string {
+  const bucketMs = bucketMinutes * 60 * 1000;
+  const bucketedDate = new Date(Math.floor(Date.now() / bucketMs) * bucketMs);
+  return bucketedDate
     .toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
     .replace(" ", "T")
     .slice(0, 16);
@@ -114,51 +118,68 @@ async function getCollectionProducts(collection: string, sort?: string, page: nu
     const { sortKey, reverse } =
       sorting.find((item) => item.slug === sort) || defaultSort;
 
-    const nowVn = getMinuteVnTimestamp();
+    const nowVn = getBucketedVnTimestamp(5);
     const { joinClause, whereClause, filterArgs } = buildCollectionFilter(collection);
+    const safeReqPage = Math.max(1, Number.isFinite(page) ? Math.floor(page) : 1);
 
-    const promoSelect = `
-      SELECT
-        p.id,
-        p.handle,
-        p.title,
-        p.featured_image_alt,
-        p.min_price,
-        p.featured_image_url,
-        p.created_at,
-        MIN(p.min_price) AS original_price,
-        MIN(pi.promo_price) AS promo_price,
-        pi.discount_value,
-        pi.discount_type,
-        MAX(CASE WHEN prm.status = 'active' AND prm.start_date <= ? AND prm.end_date >= ? THEN 1 ELSE 0 END) AS is_promoted
-      FROM products p
-      ${joinClause}
-      LEFT JOIN promotion_items pi ON p.id = pi.product_id
-      LEFT JOIN promotions prm ON pi.promotion_id = prm.id
-      ${whereClause}
-      GROUP BY p.id
-    `;
-
-    if (sortKey !== "PRICE") {
-      const countSql = `
-        SELECT COUNT(DISTINCT p.id) AS total
+    const baseProductsCte = `
+      WITH matched_products AS (
+        SELECT DISTINCT
+          p.id,
+          p.handle,
+          p.title,
+          p.featured_image_alt,
+          p.min_price,
+          p.featured_image_url,
+          p.created_at
         FROM products p
         ${joinClause}
         ${whereClause}
-      `;
-      const countRes = await db.execute({ sql: countSql, args: filterArgs });
-      const totalProducts = Number(countRes.rows[0]?.total || 0);
-      const totalPages = Math.ceil(totalProducts / PAGE_SIZE) || 1;
-      const safePage = Math.min(Math.max(1, page), totalPages);
-      const offset = (safePage - 1) * PAGE_SIZE;
+      )
+    `;
+
+    if (sortKey !== "PRICE") {
+      const offset = (safeReqPage - 1) * PAGE_SIZE;
 
       const pagedSql = `
-        ${promoSelect}
-        ORDER BY p.created_at DESC
-        LIMIT ? OFFSET ?
+        ${baseProductsCte},
+        paged_products AS (
+          SELECT
+            mp.*,
+            COUNT(*) OVER() AS total_count
+          FROM matched_products mp
+          ORDER BY mp.created_at DESC
+          LIMIT ? OFFSET ?
+        )
+        SELECT
+          pp.id,
+          pp.handle,
+          pp.title,
+          pp.featured_image_alt,
+          pp.min_price,
+          pp.featured_image_url,
+          pp.created_at,
+          pp.total_count,
+          pp.min_price AS original_price,
+          MIN(pi.promo_price) AS promo_price,
+          MIN(pi.discount_value) AS discount_value,
+          MIN(pi.discount_type) AS discount_type,
+          MAX(CASE WHEN prm.status = 'active' AND prm.start_date <= ? AND prm.end_date >= ? THEN 1 ELSE 0 END) AS is_promoted
+        FROM paged_products pp
+        LEFT JOIN promotion_items pi ON pp.id = pi.product_id
+        LEFT JOIN promotions prm ON pi.promotion_id = prm.id
+        GROUP BY pp.id
+        ORDER BY pp.created_at DESC
       `;
-      const pagedArgs = [nowVn, nowVn, ...filterArgs, PAGE_SIZE, offset];
-      const result = await db.execute({ sql: pagedSql, args: pagedArgs });
+
+      const result = await db.execute({
+        sql: pagedSql,
+        args: [...filterArgs, PAGE_SIZE, offset, nowVn, nowVn],
+      });
+
+      const totalProducts = Number(result.rows[0]?.total_count || 0);
+      const totalPages = Math.ceil(totalProducts / PAGE_SIZE) || 1;
+      const safePage = Math.min(safeReqPage, totalPages);
 
       return {
         products: result.rows.map(mapProductRow),
@@ -168,18 +189,38 @@ async function getCollectionProducts(collection: string, sort?: string, page: nu
       };
     }
 
-    const allSql = `
-      ${promoSelect}
-      ORDER BY p.created_at DESC
+    const sortedSql = `
+      ${baseProductsCte}
+      SELECT
+        mp.id,
+        mp.handle,
+        mp.title,
+        mp.featured_image_alt,
+        mp.min_price,
+        mp.featured_image_url,
+        mp.created_at,
+        mp.min_price AS original_price,
+        MIN(pi.promo_price) AS promo_price,
+        MIN(pi.discount_value) AS discount_value,
+        MIN(pi.discount_type) AS discount_type,
+        MAX(CASE WHEN prm.status = 'active' AND prm.start_date <= ? AND prm.end_date >= ? THEN 1 ELSE 0 END) AS is_promoted
+      FROM matched_products mp
+      LEFT JOIN promotion_items pi ON mp.id = pi.product_id
+      LEFT JOIN promotions prm ON pi.promotion_id = prm.id
+      GROUP BY mp.id
     `;
-    const result = await db.execute({ sql: allSql, args: [nowVn, nowVn, ...filterArgs] });
+
+    const result = await db.execute({
+      sql: sortedSql,
+      args: [...filterArgs, nowVn, nowVn],
+    });
 
     const products = result.rows.map(mapProductRow);
     products.sort((a, b) => (reverse ? b.rawPrice - a.rawPrice : a.rawPrice - b.rawPrice));
 
     const totalProducts = products.length;
     const totalPages = Math.ceil(totalProducts / PAGE_SIZE) || 1;
-    const safePage = Math.min(Math.max(1, page), totalPages);
+    const safePage = Math.min(safeReqPage, totalPages);
     const startIndex = (safePage - 1) * PAGE_SIZE;
 
     return {
