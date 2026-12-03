@@ -3,9 +3,18 @@
 import { useCart } from 'context/CartContext';
 import React, { useEffect, useRef, useState } from 'react';
 
+interface CustomerSession {
+  id?: string | number;
+  name?: string;
+  fullName?: string;
+  full_name?: string;
+  email?: string;
+  admin?: any;
+}
+
 export default function ProductDetailClient({ handle }: { handle: string }) {
   const { addToCart, setIsCartOpen } = useCart();
-  
+
   const [product, setProduct] = useState<any>(null);
   const [promotionsList, setPromotionsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -14,10 +23,14 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
 
   const [clientUuid, setClientUuid] = useState<string>('');
+  const [currentUser, setCurrentUser] = useState<CustomerSession | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [reviews, setReviews] = useState<any[]>([]);
   const [newReview, setNewReview] = useState({ name: "", rating: 5, comment: "" });
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -31,6 +44,40 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   }, []);
 
   useEffect(() => {
+    let isMounted = true;
+
+    async function fetchCustomerSession() {
+      setCheckingAuth(true);
+      try {
+        const res = await fetch('/api/auth/me', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          const customer = data?.customer || null;
+          if (isMounted) {
+            setCurrentUser(customer);
+            const displayName =
+              customer?.fullName || customer?.full_name || customer?.name || customer?.email || '';
+            if (displayName) {
+              setNewReview((prev) => ({ ...prev, name: displayName }));
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Lỗi kiểm tra phiên đăng nhập:", err);
+      } finally {
+        if (isMounted) {
+          setCheckingAuth(false);
+        }
+      }
+    }
+
+    fetchCustomerSession();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
     async function fetchData() {
       try {
         const res = await fetch('/api/admin/products', { cache: 'no-store' });
@@ -40,7 +87,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
         }
         const data = await res.json();
         const productsList = data.products || [];
-        
+
         const foundProduct = productsList.find(
           (p: any) => p.handle === handle
         );
@@ -217,7 +264,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
         return normalize(sel.value) === normalize(userSelectedVal);
       });
     }
-    
+
     if (variant.title) {
       const selectedVals = Object.values(selectedOptions).map(normalize);
       const titleParts = variant.title.split('/').map(normalize);
@@ -228,12 +275,12 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   }) || product.variants?.[0];
 
   const stockQuantity = Number(
-    selectedVariant?.quantity_available ?? 
-    selectedVariant?.quantityAvailable ?? 
-    selectedVariant?.inventory_quantity ?? 
-    selectedVariant?.quantity ?? 
-    selectedVariant?.stock ?? 
-    product.stock ?? 
+    selectedVariant?.quantity_available ??
+    selectedVariant?.quantityAvailable ??
+    selectedVariant?.inventory_quantity ??
+    selectedVariant?.quantity ??
+    selectedVariant?.stock ??
+    product.stock ??
     0
   );
 
@@ -244,8 +291,8 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   if (promotionsList.length > 0 && product) {
     if (selectedVariant?.id) {
       activePromoItem = promotionsList.find(
-        (item: any) => 
-          String(item.product_id) === String(product.id) && 
+        (item: any) =>
+          String(item.product_id) === String(product.id) &&
           String(item.variant_id) === String(selectedVariant.id)
       );
     }
@@ -271,7 +318,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
 
   const handleAddToCart = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     addToCart({
       id: selectedVariant ? `${product.id}-${selectedVariant.id}` : product.id,
       handle: product.handle,
@@ -310,17 +357,31 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
     }
   };
 
-  const averageRating = reviews.length > 0 
-    ? (reviews.reduce((acc, r) => acc + Number(r.rating || 0), 0) / reviews.length).toFixed(1) 
+  const averageRating = reviews.length > 0
+    ? (reviews.reduce((acc, r) => acc + Number(r.rating || 0), 0) / reviews.length).toFixed(1)
     : "5.0";
+
+  const reviewerName =
+    currentUser?.fullName ||
+    currentUser?.full_name ||
+    currentUser?.name ||
+    currentUser?.email ||
+    newReview.name.trim();
 
   const handleAddReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newReview.name.trim() || !newReview.comment.trim()) {
-      alert("Vui lòng nhập tên và nội dung đánh giá!");
+
+    if (!currentUser) {
+      alert("Vui lòng đăng nhập để đánh giá sản phẩm.");
       return;
     }
 
+    if (!newReview.comment.trim()) {
+      alert("Vui lòng nhập nội dung đánh giá!");
+      return;
+    }
+
+    setSubmittingReview(true);
     try {
       const res = await fetch('/api/products/interaction', {
         method: 'POST',
@@ -328,25 +389,32 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
         body: JSON.stringify({
           action: 'REVIEW',
           productId: product.id,
-          customerName: newReview.name,
+          customerId: currentUser.id,
+          customerName: reviewerName || 'Khách hàng',
           rating: newReview.rating,
-          comment: newReview.comment
+          comment: newReview.comment.trim()
         })
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) {
-          setReviews(data.reviews);
-          setNewReview({ name: "", rating: 5, comment: "" });
-          alert("Cảm ơn bạn đã đánh giá sản phẩm!");
-        }
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 401) {
+        alert(data.error || "Vui lòng đăng nhập để đánh giá sản phẩm.");
+        return;
+      }
+
+      if (res.ok && data.success) {
+        setReviews(data.reviews);
+        setNewReview((prev) => ({ ...prev, rating: 5, comment: "" }));
+        alert("Cảm ơn bạn đã đánh giá sản phẩm!");
       } else {
-        alert("Gửi đánh giá thất bại!");
+        alert(data.error || "Gửi đánh giá thất bại!");
       }
     } catch (err) {
       console.error("Lỗi khi gửi đánh giá:", err);
       alert("Lỗi kết nối máy chủ!");
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
@@ -363,42 +431,53 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
           </div>
         </div>
 
-        <form onSubmit={handleAddReview} className="space-y-2.5 bg-neutral-50 dark:bg-neutral-900 p-3 rounded-xl border border-neutral-200 dark:border-neutral-800">
-          <h3 className="font-semibold text-[11px] uppercase tracking-wider text-neutral-400">Gửi đánh giá của bạn</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input
-              type="text"
-              placeholder="Họ tên của bạn"
-              value={newReview.name}
-              onChange={(e) => setNewReview({ ...newReview, name: e.target.value })}
+        {checkingAuth ? (
+          <div className="p-3 bg-neutral-50 dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500">
+            Đang kiểm tra đăng nhập...
+          </div>
+        ) : !currentUser ? (
+          <div className="p-3 bg-neutral-50 dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500 dark:text-neutral-400">
+            Vui lòng đăng nhập để đánh giá sản phẩm.
+          </div>
+        ) : (
+          <form onSubmit={handleAddReview} className="space-y-2.5 bg-neutral-50 dark:bg-neutral-900 p-3 rounded-xl border border-neutral-200 dark:border-neutral-800">
+            <h3 className="font-semibold text-[11px] uppercase tracking-wider text-neutral-400">Gửi đánh giá của bạn</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                readOnly
+                value={reviewerName}
+                className="w-full bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-300 dark:border-neutral-700 rounded p-1.5 text-xs text-neutral-700 dark:text-neutral-300 cursor-not-allowed"
+              />
+              <select
+                value={newReview.rating}
+                onChange={(e) => setNewReview({ ...newReview, rating: Number(e.target.value) })}
+                className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded p-1.5 text-xs focus:outline-none focus:border-blue-500"
+              >
+                <option value="5">⭐⭐⭐⭐⭐ (5/5 sao - Tuyệt vời)</option>
+                <option value="4">⭐⭐⭐⭐ (4/5 sao - Hài lòng)</option>
+                <option value="3">⭐⭐⭐ (3/5 sao - Bình thường)</option>
+                <option value="2">⭐⭐ (2/5 sao - Không ưng ý)</option>
+                <option value="1">⭐ (1/5 sao - Rất tệ)</option>
+              </select>
+            </div>
+            <textarea
+              rows={2}
+              required
+              placeholder="Nhận xét chi tiết về sản phẩm..."
+              value={newReview.comment}
+              onChange={(e) => setNewReview({ ...newReview, comment: e.target.value })}
               className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded p-1.5 text-xs focus:outline-none focus:border-blue-500"
             />
-            <select
-              value={newReview.rating}
-              onChange={(e) => setNewReview({ ...newReview, rating: Number(e.target.value) })}
-              className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded p-1.5 text-xs focus:outline-none focus:border-blue-500"
+            <button
+              type="submit"
+              disabled={submittingReview}
+              className="bg-black dark:bg-white text-white dark:text-black font-semibold px-3 py-1.5 rounded text-xs hover:opacity-80 disabled:opacity-50 transition"
             >
-              <option value="5">⭐⭐⭐⭐⭐ (5/5 sao - Tuyệt vời)</option>
-              <option value="4">⭐⭐⭐⭐ (4/5 sao - Hài lòng)</option>
-              <option value="3">⭐⭐⭐ (3/5 sao - Bình thường)</option>
-              <option value="2">⭐⭐ (2/5 sao - Không ưng ý)</option>
-              <option value="1">⭐ (1/5 sao - Rất tệ)</option>
-            </select>
-          </div>
-          <textarea
-            rows={2}
-            placeholder="Nhận xét chi tiết về sản phẩm..."
-            value={newReview.comment}
-            onChange={(e) => setNewReview({ ...newReview, comment: e.target.value })}
-            className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded p-1.5 text-xs focus:outline-none focus:border-blue-500"
-          />
-          <button
-            type="submit"
-            className="bg-black dark:bg-white text-white dark:text-black font-semibold px-3 py-1.5 rounded text-xs hover:opacity-80 transition"
-          >
-            Gửi nhận xét
-          </button>
-        </form>
+              {submittingReview ? 'Đang gửi...' : 'Gửi nhận xét'}
+            </button>
+          </form>
+        )}
       </div>
 
       <div className="space-y-2.5">
@@ -446,9 +525,9 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
               )}
 
               {selectedImage ? (
-                <img 
-                  src={selectedImage} 
-                  alt={product.title} 
+                <img
+                  src={selectedImage}
+                  alt={product.title}
                   className="max-h-[420px] w-full object-contain rounded transition-all duration-300"
                 />
               ) : (
@@ -493,8 +572,8 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
                     type="button"
                     onClick={() => handleSelectImageByIndex(index)}
                     className={`relative flex-shrink-0 w-16 h-16 rounded-lg border-2 p-1 bg-neutral-100 dark:bg-neutral-900 overflow-hidden transition-all cursor-pointer ${
-                      currentIndex === index 
-                        ? 'border-blue-600 scale-105' 
+                      currentIndex === index
+                        ? 'border-blue-600 scale-105'
                         : 'border-neutral-200 dark:border-neutral-800 opacity-60 hover:opacity-100'
                     }`}
                   >
@@ -516,13 +595,13 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
 
         <div className="flex flex-col justify-start space-y-5 order-2 mt-6 md:mt-0">
           <h1 className="text-lg sm:text-2xl font-medium tracking-tight leading-snug">{product.title}</h1>
-          
+
           <div className="flex items-center gap-3">
             <button
               onClick={handleToggleLike}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition shadow-sm ${
-                isLiked 
-                  ? 'bg-rose-50 border-rose-500 text-rose-600 dark:bg-rose-950/40' 
+                isLiked
+                  ? 'bg-rose-50 border-rose-500 text-rose-600 dark:bg-rose-950/40'
                   : 'bg-white dark:bg-neutral-900 border-rose-300 text-rose-500 hover:border-rose-500 hover:bg-rose-50/50'
               }`}
             >
@@ -550,7 +629,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
               </span>
             )}
           </div>
-          
+
           <hr className="border-neutral-200 dark:border-neutral-800" />
 
           <form onSubmit={handleAddToCart} className="space-y-5">
@@ -560,7 +639,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
                   <label className="block text-[11px] font-medium text-neutral-400 mb-1.5 uppercase tracking-wider">
                     {option.name}
                   </label>
-                  <select 
+                  <select
                     value={selectedOptions[option.name] || ''}
                     onChange={(e) => handleOptionChange(option.name, e.target.value)}
                     className="w-full bg-transparent border border-neutral-300 dark:border-neutral-700 rounded p-2 text-xs focus:outline-none focus:border-blue-500 dark:bg-neutral-900"
@@ -578,11 +657,11 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
                 <label className="block text-[11px] font-medium text-neutral-400 mb-1.5 uppercase tracking-wider">
                   Số lượng
                 </label>
-                <input 
-                  type="number" 
+                <input
+                  type="number"
                   min="1"
                   max={isAvailable && stockQuantity > 0 ? stockQuantity : undefined}
-                  value={quantity} 
+                  value={quantity}
                   onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
                   className="w-full bg-transparent border border-neutral-300 dark:border-neutral-700 rounded p-2 text-center text-xs h-[38px] focus:outline-none focus:border-blue-500"
                 />
@@ -610,7 +689,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
               )}
             </div>
 
-            <button 
+            <button
               type="submit"
               className={`w-full font-bold py-2.5 px-6 rounded transition-colors text-center text-xs block ${
                 isAvailable
