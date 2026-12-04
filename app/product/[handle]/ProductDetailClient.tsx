@@ -621,18 +621,18 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-baseline gap-2.5">
             {hasDiscount ? (
               <>
-                <span className="text-2xl sm:text-3xl font-extrabold text-red-600">
+                <span className="text-xl sm:text-2xl font-semibold text-red-600 dark:text-red-500">
                   {finalPrice.toLocaleString('vi-VN')} đ
                 </span>
-                <span className="text-base sm:text-lg text-neutral-500 line-through">
+                <span className="text-sm sm:text-base font-normal text-neutral-500 line-through">
                   {originalPrice.toLocaleString('vi-VN')} đ
                 </span>
               </>
             ) : (
-              <span className="text-2xl sm:text-3xl font-bold text-blue-600 dark:text-blue-500">
+              <span className="text-xl sm:text-2xl font-semibold text-blue-600 dark:text-blue-500">
                 {originalPrice.toLocaleString('vi-VN')} đ
               </span>
             )}
