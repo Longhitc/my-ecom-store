@@ -6,9 +6,9 @@ import { useState } from 'react';
 export default function MusicPage() {
   const {
     tracks,
-    currentIndex,
     currentTrack,
     isPlaying,
+    hasStarted,
     currentTime,
     duration,
     playTrack,
@@ -45,7 +45,7 @@ export default function MusicPage() {
   }
 
   const albumCover = currentTrack?.cover_image && currentTrack.cover_image.startsWith('http')
-    ? currentTrack.cover_image 
+    ? currentTrack.cover_image
     : 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop';
 
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
@@ -55,27 +55,29 @@ export default function MusicPage() {
   );
 
   // LỌC DANH SÁCH BÀI HÁT CHỈ THUỘC ALBUM CỦA BÀI ĐANG PHÁT
-  const currentAlbumTracks = currentTrack 
-    ? tracks.filter(t => t.album_title === currentTrack.album_title) 
+  const currentAlbumTracks = currentTrack
+    ? tracks.filter(t => t.album_title === currentTrack.album_title)
     : tracks;
 
   // SẮP XẾP ĐỀ XUẤT GẦN ĐÂY THEO THỨ TỰ GIẢM DẦN (MỚI NHẤT LÊN ĐẦU)
   const sortedTracksDesc = [...tracks].sort((a, b) => (b.track_order || 0) - (a.track_order || 0));
 
+  const showMiniPlayer = currentTab !== 'player' && Boolean(hasStarted) && Boolean(currentTrack);
+
   return (
     <div className="container mx-auto px-3 py-2 min-h-[80vh] flex flex-col items-center justify-start">
-      
+
       <div className="w-full max-w-xl h-[495px] sm:h-[630px] bg-neutral-900 border border-neutral-800 rounded-3xl p-3 sm:p-7 shadow-2xl flex flex-col items-center relative overflow-hidden transition-all duration-300">
-        
+
         <div className="w-full h-full flex flex-col relative overflow-hidden">
-          
+
           {/* 1. GIAO DIỆN PLAYER */}
           {currentTab === 'player' && (
             <div className="w-full h-full flex flex-col items-center animate-fadeIn justify-between">
               <div className="w-full flex flex-col items-center">
-                
+
                 <div className="flex items-center justify-between mb-2 sm:mb-3 w-full px-1">
-                  <button 
+                  <button
                     onClick={() => setCurrentTab('home')}
                     className="text-neutral-300 hover:text-white p-1 rounded-full hover:bg-neutral-800 transition-colors flex items-center"
                     title="Quay lại màn hình chính"
@@ -106,15 +108,15 @@ export default function MusicPage() {
 
                 <div className="grid grid-cols-2 gap-3 sm:gap-5 items-center w-full px-1">
                   <div className="w-full aspect-square rounded-2xl overflow-hidden shadow-lg border border-neutral-800 bg-neutral-950 relative max-h-[145px] sm:max-h-[185px] mx-auto">
-                    <img 
-                      src={albumCover} 
+                    <img
+                      src={albumCover}
                       alt={currentTrack?.album_title}
                       className="w-full h-full object-cover"
                     />
                   </div>
 
                   <div className="relative w-full aspect-square flex items-center justify-center max-h-[145px] sm:max-h-[185px]">
-                    <div 
+                    <div
                       className={`w-30 h-30 sm:w-44 sm:h-44 rounded-full bg-gradient-to-tr from-neutral-950 via-neutral-900 to-neutral-950 border-[4px] sm:border-[5px] border-neutral-950 shadow-2xl flex items-center justify-center relative transition-transform duration-500 ${
                         isPlaying ? 'animate-spin' : ''
                       }`}
@@ -147,11 +149,11 @@ export default function MusicPage() {
                 </div>
 
                 <div className="w-full px-3 mt-1.5 sm:mt-2 mb-2 sm:mb-2">
-                  <div 
+                  <div
                     onClick={handleProgressBarClick}
                     className="w-full h-1.5 bg-neutral-700/80 rounded-full cursor-pointer relative group flex items-center"
                   >
-                    <div 
+                    <div
                       className="h-full bg-emerald-400 rounded-full relative pointer-events-none transition-all duration-100"
                       style={{ width: `${progressPercent}%` }}
                     >
@@ -166,7 +168,7 @@ export default function MusicPage() {
                 </div>
 
                 <div className="flex items-center justify-center gap-4 sm:gap-5 my-1.5 sm:my-2">
-                  <button 
+                  <button
                     onClick={handlePrev}
                     className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-white text-xs sm:text-sm transition-all transform active:scale-95 shadow-md"
                     title="Bài trước"
@@ -174,15 +176,15 @@ export default function MusicPage() {
                     ⏮
                   </button>
 
-                  <button 
+                  <button
                     onClick={togglePlay}
                     className="w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-emerald-500 hover:bg-emerald-400 flex items-center justify-center text-neutral-950 font-bold transition-all transform active:scale-95 shadow-lg shadow-emerald-500/20 text-sm sm:text-lg"
                     title={isPlaying ? 'Tạm dừng' : 'Phát nhạc'}
                   >
                     {isPlaying ? '⏸' : '▶'}
                   </button>
-                  
-                  <button 
+
+                  <button
                     onClick={handleNext}
                     className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-neutral-800 hover:bg-neutral-700 flex items-center justify-center text-white text-xs sm:text-sm transition-all transform active:scale-95 shadow-md"
                     title="Bài tiếp"
@@ -198,7 +200,7 @@ export default function MusicPage() {
                   <h3 className="text-[10px] sm:text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
                     Danh sách phát tuần tự trong Album ({currentAlbumTracks.length} bài)
                   </h3>
-                  
+
                   <button
                     onClick={() => setShowPlaylist(true)}
                     className="p-1 rounded-lg bg-neutral-800 hover:bg-emerald-500/20 hover:text-emerald-400 text-neutral-300 transition-colors flex items-center justify-center"
@@ -215,8 +217,8 @@ export default function MusicPage() {
                 {currentTrack && (
                   <div className="text-xs p-2 sm:p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-3">
                     <span className="text-[10px] sm:text-[11px] text-neutral-500 font-mono shrink-0 font-bold">
-                      {currentAlbumTracks.findIndex(t => t.id === currentTrack.id) !== -1 
-                        ? String(currentAlbumTracks.findIndex(t => t.id === currentTrack.id) + 1).padStart(2, '0') 
+                      {currentAlbumTracks.findIndex(t => t.id === currentTrack.id) !== -1
+                        ? String(currentAlbumTracks.findIndex(t => t.id === currentTrack.id) + 1).padStart(2, '0')
                         : '01'}
                     </span>
                     <div className="flex flex-col flex-1 min-w-0">
@@ -255,22 +257,22 @@ export default function MusicPage() {
                       const originalIndex = tracks.findIndex(item => item.id === t.id);
 
                       return (
-                        <li 
+                        <li
                           key={t.id}
                           onClick={() => {
                             if (originalIndex !== -1) playTrack(originalIndex);
                             setShowPlaylist(false);
                           }}
                           className={`text-xs p-3 rounded-xl cursor-pointer transition-colors flex items-center gap-3 ${
-                            isCurrent 
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold' 
+                            isCurrent
+                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold'
                               : 'hover:bg-neutral-800/80 text-neutral-300 border border-transparent'
                           }`}
                         >
                           <span className="text-[11px] text-neutral-500 font-mono shrink-0 font-bold">
                             {idx < 9 ? `0${idx + 1}` : idx + 1}
                           </span>
-                          
+
                           <div className="flex flex-col flex-1 min-w-0">
                             <span className={`font-semibold text-xs tracking-wide leading-snug break-words ${isCurrent ? 'text-emerald-400' : 'text-white'}`}>
                               {t.title}
@@ -292,20 +294,23 @@ export default function MusicPage() {
             </div>
           )}
 
-          {/* 2. MÀN HÌNH TRANG CHỦ (HOME) - ĐÃ SẮP XẾP GIẢM DẦN (MỚI NHẤT LÊN ĐẦU) */}
+          {/* 2. MÀN HÌNH TRANG CHỦ (HOME) - LIỀN MẠCH KHI SCROLL, KHÔNG HỞ KHE */}
           {currentTab === 'home' && (
-            <div className="w-full h-full flex flex-col animate-fadeIn p-1 text-white pb-16 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <div className="flex items-center justify-between w-full mb-3 px-1 sticky top-0 bg-neutral-900/95 backdrop-blur py-1 z-10">
+            <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+              <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900 z-20">
                 <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Tất Cả</h2>
-                <button onClick={() => setCurrentTab('player')} className="text-[10px] bg-neutral-800 px-2.5 py-1 rounded-full text-emerald-400 font-semibold hover:bg-neutral-700">
+                <button
+                  onClick={() => setCurrentTab('player')}
+                  className="text-[10px] bg-neutral-800 px-2.5 py-1 rounded-full text-emerald-400 font-semibold hover:bg-neutral-700"
+                >
                   🎵 Mở Player
                 </button>
               </div>
 
               <h3 className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider w-full text-left mb-1.5 px-1">Albums</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full mb-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full mb-3 px-0.5">
                 {uniqueAlbums.map((album, idx) => (
-                  <div 
+                  <div
                     key={idx}
                     onClick={() => {
                       const firstTrackIdx = tracks.findIndex(t => (t.album_title || 'Tuyển tập') === album.title);
@@ -326,15 +331,15 @@ export default function MusicPage() {
               </div>
 
               <h3 className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider w-full text-left mb-1.5 px-1">Đề xuất gần đây</h3>
-              <div className="w-full space-y-1.5 pr-1">
+              <div className="w-full space-y-1.5 px-0.5">
                 {sortedTracksDesc.map((t, idx) => {
                   const originalIndex = tracks.findIndex(item => item.id === t.id);
                   return (
-                    <div 
+                    <div
                       key={t.id}
-                      onClick={() => { 
-                        if (originalIndex !== -1) playTrack(originalIndex); 
-                        setCurrentTab('player'); 
+                      onClick={() => {
+                        if (originalIndex !== -1) playTrack(originalIndex);
+                        setCurrentTab('player');
                       }}
                       className="flex items-center justify-between p-1.5 rounded-xl hover:bg-neutral-800 cursor-pointer text-xs"
                     >
@@ -355,14 +360,14 @@ export default function MusicPage() {
 
           {/* 3. MÀN HÌNH TÌM KIẾM (SEARCH) */}
           {currentTab === 'search' && (
-            <div className="w-full h-full flex flex-col animate-fadeIn p-1 text-white pb-16 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <h2 className="text-xs font-bold mb-3 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/95 py-1 z-10">Tìm Kiếm</h2>
-              <input 
-                type="text" 
-                placeholder="Bạn muốn nghe bài gì, nghệ sĩ nào?" 
+            <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+              <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900 z-20">Tìm Kiếm</h2>
+              <input
+                type="text"
+                placeholder="Bạn muốn nghe bài gì, nghệ sĩ nào?"
                 className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 mb-3"
               />
-              <div className="w-full text-left">
+              <div className="w-full text-left px-0.5">
                 <p className="text-[10px] text-neutral-400 mb-2">Duyệt tìm tất cả</p>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="bg-gradient-to-br from-pink-600 to-purple-700 p-2.5 rounded-xl font-bold text-xs">Nhạc Việt</div>
@@ -376,13 +381,13 @@ export default function MusicPage() {
 
           {/* 4. MÀN HÌNH THƯ VIỆN (LIBRARY) */}
           {currentTab === 'library' && (
-            <div className="w-full h-full flex flex-col animate-fadeIn p-1 text-white pb-16 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <div className="flex items-center justify-between w-full mb-3 px-1 sticky top-0 bg-neutral-900/95 backdrop-blur py-1 z-10">
+            <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+              <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900 z-20">
                 <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Thư Viện</h2>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full px-0.5">
                 {uniqueAlbums.map((album, idx) => (
-                  <div 
+                  <div
                     key={idx}
                     onClick={() => {
                       const firstTrackIdx = tracks.findIndex(t => (t.album_title || 'Tuyển tập') === album.title);
@@ -406,9 +411,9 @@ export default function MusicPage() {
 
           {/* 5. MÀN HÌNH TẠO ALBUM (CREATE ALBUM) */}
           {currentTab === 'create' && (
-            <div className="w-full h-full flex flex-col animate-fadeIn p-2 text-white text-center pb-16 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <h2 className="text-xs font-bold mb-3 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/95 py-1 z-10">Tạo Album Mới</h2>
-              <div className="w-full space-y-2.5 text-left">
+            <div className="w-full h-full flex flex-col animate-fadeIn text-white text-center pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+              <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900 z-20">Tạo Album Mới</h2>
+              <div className="w-full space-y-2.5 text-left px-0.5">
                 <div>
                   <label className="text-[9px] text-neutral-400 uppercase font-semibold">Tên Album</label>
                   <input type="text" placeholder="Nhập tên album của bạn..." className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-2 text-xs text-white mt-1 focus:outline-none focus:border-emerald-500" />
@@ -426,48 +431,136 @@ export default function MusicPage() {
 
         </div>
 
-        {/* THANH MENU DƯỚI CÙNG */}
+        {/* MINIPLAYER (CHỈ HIỆN KHI ĐÃ MỞ BÀI HÁT) + THANH MENU DƯỚI CÙNG */}
         {currentTab !== 'player' && (
-          <div className="absolute bottom-0 left-0 right-0 bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800/80 py-2.5 px-6 z-30 flex justify-around items-center rounded-b-3xl">
-            <button 
-              onClick={() => setCurrentTab('home')}
-              className={`flex flex-col items-center gap-0.5 transition-colors ${currentTab === 'home' ? 'text-emerald-400 font-bold' : 'text-neutral-400 hover:text-white'}`}
-            >
-              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z"/>
-              </svg>
-              <span className="text-[9px]">Trang chủ</span>
-            </button>
+          <div className="absolute bottom-0 left-0 right-0 bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800/80 z-30 rounded-b-3xl">
+            {showMiniPlayer && currentTrack && (
+              <div className="px-3 pt-2 pb-1.5 border-b border-neutral-800/70">
+                <div className="flex w-full items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-1 shadow-md animate-fadeIn">
+                  {/* Đĩa than mini */}
+                  <div
+                    onClick={() => setCurrentTab('player')}
+                    className={`relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-neutral-700 bg-neutral-950 shadow-md ${
+                      isPlaying ? 'animate-spin' : ''
+                    }`}
+                    style={{ animationDuration: '2.5s' }}
+                    title="Bấm để mở giao diện đĩa than"
+                  >
+                    <div className="absolute top-0 right-1 h-2.5 w-1 rotate-45 rounded-full bg-gradient-to-b from-emerald-400 to-transparent" />
+                    <div className="absolute bottom-0 left-1 h-2.5 w-1 rotate-45 rounded-full bg-gradient-to-t from-pink-500 to-transparent" />
+                    <div className="z-10 flex h-2.5 w-2.5 items-center justify-center rounded-full border border-neutral-900 bg-emerald-500 shadow-inner">
+                      <div className="h-1 w-1 rounded-full bg-neutral-950" />
+                    </div>
+                  </div>
 
-            <button 
-              onClick={() => setCurrentTab('search')}
-              className={`flex flex-col items-center gap-0.5 transition-colors ${currentTab === 'search' ? 'text-emerald-400 font-bold' : 'text-neutral-400 hover:text-white'}`}
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-              </svg>
-              <span className="text-[9px]">Tìm kiếm</span>
-            </button>
+                  {/* Khung giữa: trừ đĩa than trái và 3 nút phải; về đầu dòng nghỉ 2s rồi chạy tiếp */}
+                  <div
+                    onClick={() => setCurrentTab('player')}
+                    className="relative flex min-w-0 flex-1 cursor-pointer flex-col overflow-hidden"
+                  >
+                    <div className="relative flex w-full overflow-hidden whitespace-nowrap">
+                      <div className="flex w-full shrink-0 animate-music-slot">
+                        <span className="w-full shrink-0 text-[11px] font-medium leading-tight text-white">
+                          {currentTrack.title}
+                        </span>
+                        <span aria-hidden="true" className="w-full shrink-0 text-[11px] font-medium leading-tight text-white">
+                          {currentTrack.title}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="truncate text-[9px] leading-tight text-emerald-400">
+                      {currentTrack.artist}
+                    </span>
+                  </div>
 
-            <button 
-              onClick={() => setCurrentTab('library')}
-              className={`flex flex-col items-center gap-0.5 transition-colors ${currentTab === 'library' ? 'text-emerald-400 font-bold' : 'text-neutral-400 hover:text-white'}`}
-            >
-              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0-2-.9-2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/>
-              </svg>
-              <span className="text-[9px]">Thư viện</span>
-            </button>
+                  {/* Cụm 3 nút điều khiển bên phải */}
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={handlePrev}
+                      className="p-1 text-[11px] text-neutral-400 transition-colors hover:text-white"
+                      title="Bài trước"
+                    >
+                      ⏮
+                    </button>
+                    <button
+                      type="button"
+                      onClick={togglePlay}
+                      className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-bold text-neutral-950 transition-transform hover:bg-emerald-400 active:scale-95"
+                      title={isPlaying ? 'Tạm dừng' : 'Phát'}
+                    >
+                      {isPlaying ? '⏸' : '▶'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      className="p-1 text-[11px] text-neutral-400 transition-colors hover:text-white"
+                      title="Bài sau"
+                    >
+                      ⏭
+                    </button>
+                  </div>
+                </div>
 
-            <button 
-              onClick={() => setCurrentTab('create')}
-              className={`flex flex-col items-center gap-0.5 transition-colors ${currentTab === 'create' ? 'text-emerald-400 font-bold' : 'text-neutral-400 hover:text-white'}`}
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4"/>
-              </svg>
-              <span className="text-[9px]">Tạo Album</span>
-            </button>
+                <style jsx>{`
+                  @keyframes musicSlot {
+                    0%, 10% {
+                      transform: translateX(0%);
+                    }
+                    100% {
+                      transform: translateX(-100%);
+                    }
+                  }
+                  .animate-music-slot {
+                    display: flex;
+                    white-space: nowrap;
+                    animation: musicSlot 20s linear infinite;
+                  }
+                `}</style>
+              </div>
+            )}
+
+            <div className="py-2 px-6 flex justify-around items-center">
+              <button
+                onClick={() => setCurrentTab('home')}
+                className={`flex flex-col items-center gap-0.5 transition-colors ${currentTab === 'home' ? 'text-emerald-400 font-bold' : 'text-neutral-400 hover:text-white'}`}
+              >
+                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z"/>
+                </svg>
+                <span className="text-[9px]">Trang chủ</span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('search')}
+                className={`flex flex-col items-center gap-0.5 transition-colors ${currentTab === 'search' ? 'text-emerald-400 font-bold' : 'text-neutral-400 hover:text-white'}`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+                <span className="text-[9px]">Tìm kiếm</span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('library')}
+                className={`flex flex-col items-center gap-0.5 transition-colors ${currentTab === 'library' ? 'text-emerald-400 font-bold' : 'text-neutral-400 hover:text-white'}`}
+              >
+                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/>
+                </svg>
+                <span className="text-[9px]">Thư viện</span>
+              </button>
+
+              <button
+                onClick={() => setCurrentTab('create')}
+                className={`flex flex-col items-center gap-0.5 transition-colors ${currentTab === 'create' ? 'text-emerald-400 font-bold' : 'text-neutral-400 hover:text-white'}`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4"/>
+                </svg>
+                <span className="text-[9px]">Tạo Album</span>
+              </button>
+            </div>
           </div>
         )}
 
