@@ -1,7 +1,7 @@
 'use client';
 
 import { useAudio } from '@/context/AudioContext';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export default function MusicPage() {
   const {
@@ -20,6 +20,13 @@ export default function MusicPage() {
 
   const [currentTab, setCurrentTab] = useState<'player' | 'home' | 'search' | 'library' | 'create'>('home');
   const [showPlaylist, setShowPlaylist] = useState(false);
+  const [reelConfig, setReelConfig] = useState<{ gapPx: number; stepPx: number }>({
+    gapPx: 180,
+    stepPx: 320,
+  });
+
+  const marqueeBoxRef = useRef<HTMLDivElement | null>(null);
+  const firstTitleRef = useRef<HTMLSpanElement | null>(null);
 
   const formatTime = (timeInSeconds: number) => {
     if (isNaN(timeInSeconds)) return '0:00';
@@ -35,6 +42,27 @@ export default function MusicPage() {
     const percentage = Math.max(0, Math.min(1, clickX / width));
     seekTo(percentage * duration);
   };
+
+  const showMiniPlayer = currentTab !== 'player' && Boolean(hasStarted) && Boolean(currentTrack);
+
+  useEffect(() => {
+    if (!showMiniPlayer) return;
+
+    const recalc = () => {
+      const boxW = marqueeBoxRef.current?.clientWidth || 0;
+      const textW = firstTitleRef.current?.scrollWidth || 0;
+      if (boxW <= 0 || textW <= 0) return;
+
+      // Còn khoảng 30% độ dài chữ/khung thì bản 2 mới bắt đầu lòi ra từ mép phải
+      const gapPx = Math.max(80, Math.round(Math.max(boxW, textW) * 0.7));
+      const stepPx = textW + gapPx;
+      setReelConfig({ gapPx, stepPx });
+    };
+
+    recalc();
+    window.addEventListener('resize', recalc);
+    return () => window.removeEventListener('resize', recalc);
+  }, [showMiniPlayer, currentTrack?.title]);
 
   if (tracks.length === 0) {
     return (
@@ -61,8 +89,6 @@ export default function MusicPage() {
 
   // SẮP XẾP ĐỀ XUẤT GẦN ĐÂY THEO THỨ TỰ GIẢM DẦN (MỚI NHẤT LÊN ĐẦU)
   const sortedTracksDesc = [...tracks].sort((a, b) => (b.track_order || 0) - (a.track_order || 0));
-
-  const showMiniPlayer = currentTab !== 'player' && Boolean(hasStarted) && Boolean(currentTrack);
 
   return (
     <div className="container mx-auto px-3 py-2 min-h-[80vh] flex flex-col items-center justify-start">
@@ -294,7 +320,7 @@ export default function MusicPage() {
             </div>
           )}
 
-          {/* 2. MÀN HÌNH TRANG CHỦ (HOME) - LIỀN MẠCH KHI SCROLL, KHÔNG HỞ KHE */}
+          {/* 2. MÀN HÌNH TRANG CHỦ (HOME) */}
           {currentTab === 'home' && (
             <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
               <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900 z-20">
@@ -453,17 +479,29 @@ export default function MusicPage() {
                     </div>
                   </div>
 
-                  {/* Khung giữa: trừ đĩa than trái và 3 nút phải; về đầu dòng nghỉ 2s rồi chạy tiếp */}
+                  {/* Khung giữa: chạy vào gần hết (còn ~30%) mới lòi bản 2 từ mép phải sát cụm nút */}
                   <div
                     onClick={() => setCurrentTab('player')}
                     className="relative flex min-w-0 flex-1 cursor-pointer flex-col overflow-hidden"
                   >
-                    <div className="relative flex w-full overflow-hidden whitespace-nowrap">
-                      <div className="flex w-full shrink-0 animate-music-slot">
-                        <span className="w-full shrink-0 text-[11px] font-medium leading-tight text-white">
+                    <div
+                      ref={marqueeBoxRef}
+                      className="relative w-full overflow-hidden whitespace-nowrap"
+                      style={{ '--reel-step': `${reelConfig.stepPx}px` } as React.CSSProperties}
+                    >
+                      <div className="inline-flex animate-music-reel-30">
+                        <span
+                          ref={firstTitleRef}
+                          className="inline-block text-[11px] font-medium leading-tight text-white"
+                          style={{ marginRight: `${reelConfig.gapPx}px` }}
+                        >
                           {currentTrack.title}
                         </span>
-                        <span aria-hidden="true" className="w-full shrink-0 text-[11px] font-medium leading-tight text-white">
+                        <span
+                          aria-hidden="true"
+                          className="inline-block text-[11px] font-medium leading-tight text-white"
+                          style={{ marginRight: `${reelConfig.gapPx}px` }}
+                        >
                           {currentTrack.title}
                         </span>
                       </div>
@@ -503,18 +541,18 @@ export default function MusicPage() {
                 </div>
 
                 <style jsx>{`
-                  @keyframes musicSlot {
+                  @keyframes musicReel30 {
                     0%, 10% {
-                      transform: translateX(0%);
+                      transform: translateX(0px);
                     }
                     100% {
-                      transform: translateX(-100%);
+                      transform: translateX(calc(-1 * var(--reel-step, 320px)));
                     }
                   }
-                  .animate-music-slot {
-                    display: flex;
+                  .animate-music-reel-30 {
+                    display: inline-flex;
                     white-space: nowrap;
-                    animation: musicSlot 20s linear infinite;
+                    animation: musicReel30 20s linear infinite;
                   }
                 `}</style>
               </div>
