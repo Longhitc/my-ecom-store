@@ -20,13 +20,9 @@ export default function MusicPage() {
 
   const [currentTab, setCurrentTab] = useState<'player' | 'home' | 'search' | 'library' | 'create'>('home');
   const [showPlaylist, setShowPlaylist] = useState(false);
-  const [reelConfig, setReelConfig] = useState<{ gapPx: number; stepPx: number }>({
-    gapPx: 180,
-    stepPx: 320,
-  });
 
   const marqueeBoxRef = useRef<HTMLDivElement | null>(null);
-  const firstTitleRef = useRef<HTMLSpanElement | null>(null);
+  const titleSpanRef = useRef<HTMLSpanElement | null>(null);
 
   const formatTime = (timeInSeconds: number) => {
     if (isNaN(timeInSeconds)) return '0:00';
@@ -46,23 +42,61 @@ export default function MusicPage() {
   const showMiniPlayer = currentTab !== 'player' && Boolean(hasStarted) && Boolean(currentTrack);
 
   useEffect(() => {
-    if (!showMiniPlayer) return;
+    if (!showMiniPlayer || !isPlaying) {
+      if (titleSpanRef.current) {
+        titleSpanRef.current.style.transform = 'translateX(0px)';
+      }
+      return;
+    }
 
-    const recalc = () => {
-      const boxW = marqueeBoxRef.current?.clientWidth || 0;
-      const textW = firstTitleRef.current?.scrollWidth || 0;
-      if (boxW <= 0 || textW <= 0) return;
+    let rafId = 0;
+    let startTime: number | null = null;
+    const cycleMs = 20000; // Tổng chu kỳ 20s
+    const pauseMs = 2000;  // Nghỉ 2s ở đầu dòng
 
-      // Còn khoảng 30% độ dài chữ/khung thì bản 2 mới bắt đầu lòi ra từ mép phải
-      const gapPx = Math.max(80, Math.round(Math.max(boxW, textW) * 0.7));
-      const stepPx = textW + gapPx;
-      setReelConfig({ gapPx, stepPx });
+    const tick = (now: number) => {
+      if (startTime === null) startTime = now;
+      const elapsed = (now - startTime) % cycleMs;
+
+      const boxEl = marqueeBoxRef.current;
+      const spanEl = titleSpanRef.current;
+
+      if (boxEl && spanEl) {
+        const boxW = boxEl.clientWidth || 240;
+        const textW = spanEl.scrollWidth || 120;
+
+        let xPx = 0;
+
+        if (elapsed <= pauseMs) {
+          // 2s đầu: đứng yên ở đầu dòng (0px)
+          xPx = 0;
+        } else {
+          // 18s còn lại: trượt đều sang trái từ 0px -> -textW, rồi từ mép phải (boxW) -> 0px
+          const moveDuration = cycleMs - pauseMs;
+          const progress = (elapsed - pauseMs) / moveDuration; // 0 -> 1
+
+          const outDist = textW; // Quãng chữ chạy khuất sang trái
+          const totalDist = outDist + boxW + textW; // Chạy khuất trái -> vào từ mép phải sát nút -> về 0px
+          const traveled = progress * totalDist;
+
+          if (traveled <= outDist) {
+            xPx = -traveled;
+          } else {
+            // Từ mép phải (sát cụm nút) trượt đều sang trái về đúng 0px
+            const fromRightProgress = (traveled - outDist) / (boxW + textW);
+            xPx = boxW - fromRightProgress * (boxW + textW);
+          }
+        }
+
+        spanEl.style.transform = `translate3d(${xPx}px, 0, 0)`;
+      }
+
+      rafId = requestAnimationFrame(tick);
     };
 
-    recalc();
-    window.addEventListener('resize', recalc);
-    return () => window.removeEventListener('resize', recalc);
-  }, [showMiniPlayer, currentTrack?.title]);
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [showMiniPlayer, isPlaying, currentTrack?.title]);
 
   if (tracks.length === 0) {
     return (
@@ -479,7 +513,7 @@ export default function MusicPage() {
                     </div>
                   </div>
 
-                  {/* Khung giữa: chạy vào gần hết (còn ~30%) mới lòi bản 2 từ mép phải sát cụm nút */}
+                  {/* Khung giữa: chạy đều từ phải sang trái từng khung hình, nghỉ 2s đầu dòng */}
                   <div
                     onClick={() => setCurrentTab('player')}
                     className="relative flex min-w-0 flex-1 cursor-pointer flex-col overflow-hidden"
@@ -487,24 +521,13 @@ export default function MusicPage() {
                     <div
                       ref={marqueeBoxRef}
                       className="relative w-full overflow-hidden whitespace-nowrap"
-                      style={{ '--reel-step': `${reelConfig.stepPx}px` } as React.CSSProperties}
                     >
-                      <div className="inline-flex animate-music-reel-30">
-                        <span
-                          ref={firstTitleRef}
-                          className="inline-block text-[11px] font-medium leading-tight text-white"
-                          style={{ marginRight: `${reelConfig.gapPx}px` }}
-                        >
-                          {currentTrack.title}
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className="inline-block text-[11px] font-medium leading-tight text-white"
-                          style={{ marginRight: `${reelConfig.gapPx}px` }}
-                        >
-                          {currentTrack.title}
-                        </span>
-                      </div>
+                      <span
+                        ref={titleSpanRef}
+                        className="inline-block will-change-transform text-[11px] font-medium leading-tight text-white"
+                      >
+                        {currentTrack.title}
+                      </span>
                     </div>
                     <span className="truncate text-[9px] leading-tight text-emerald-400">
                       {currentTrack.artist}
@@ -539,22 +562,6 @@ export default function MusicPage() {
                     </button>
                   </div>
                 </div>
-
-                <style jsx>{`
-                  @keyframes musicReel30 {
-                    0%, 10% {
-                      transform: translateX(0px);
-                    }
-                    100% {
-                      transform: translateX(calc(-1 * var(--reel-step, 320px)));
-                    }
-                  }
-                  .animate-music-reel-30 {
-                    display: inline-flex;
-                    white-space: nowrap;
-                    animation: musicReel30 20s linear infinite;
-                  }
-                `}</style>
               </div>
             )}
 
