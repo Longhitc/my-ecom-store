@@ -374,29 +374,6 @@ export default function MusicPage() {
                 </button>
               </div>
 
-              <h3 className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider w-full text-left mb-1.5 px-1">Albums</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full mb-3 px-0.5">
-                {uniqueAlbums.map((album, idx) => (
-                  <div
-                    key={idx}
-                    onClick={() => {
-                      const firstTrackIdx = tracks.findIndex(t => (t.album_title || 'Tuyển tập') === album.title);
-                      if (firstTrackIdx !== -1) playTrack(firstTrackIdx);
-                      setCurrentTab('player');
-                    }}
-                    className="bg-neutral-800/80 hover:bg-neutral-800 p-2.5 rounded-xl cursor-pointer flex items-center gap-3 transition-colors border border-neutral-700/50"
-                  >
-                    <img src={album.cover} alt={album.title} className="w-10 h-10 rounded-lg object-cover shrink-0" />
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <span className="text-[11px] font-bold text-white leading-snug break-words">
-                        {album.title}
-                      </span>
-                      <span className="text-[9px] text-emerald-400 mt-0.5">Album tuyển tập</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
               <h3 className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider w-full text-left mb-1.5 px-1">Đề xuất gần đây</h3>
               <div className="w-full space-y-1.5 px-0.5">
                 {sortedTracksDesc.map((t, idx) => {
@@ -406,7 +383,6 @@ export default function MusicPage() {
                       key={t.id}
                       onClick={() => {
                         if (originalIndex !== -1) playTrack(originalIndex);
-                        setCurrentTab('player');
                       }}
                       className="flex items-center justify-between p-1.5 rounded-xl hover:bg-neutral-800 cursor-pointer text-xs"
                     >
