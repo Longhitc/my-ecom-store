@@ -23,6 +23,7 @@ export default function MusicPage() {
 
   const marqueeBoxRef = useRef<HTMLDivElement | null>(null);
   const titleSpanRef = useRef<HTMLSpanElement | null>(null);
+  const animStartRef = useRef<number | null>(null);
 
   const formatTime = (timeInSeconds: number) => {
     if (isNaN(timeInSeconds)) return '0:00';
@@ -42,22 +43,31 @@ export default function MusicPage() {
   const showMiniPlayer = currentTab !== 'player' && Boolean(hasStarted) && Boolean(currentTrack);
 
   useEffect(() => {
+    animStartRef.current = null;
+    if (titleSpanRef.current) {
+      titleSpanRef.current.style.transform = 'translate3d(0px, 0, 0)';
+    }
+  }, [currentTrack?.title, showMiniPlayer]);
+
+  useEffect(() => {
     if (!showMiniPlayer || !isPlaying) {
       if (titleSpanRef.current) {
-        titleSpanRef.current.style.transform = 'translateX(0px)';
+        titleSpanRef.current.style.transform = 'translate3d(0px, 0, 0)';
       }
       return;
     }
 
     let rafId = 0;
-    let startTime: number | null = null;
-    const cycleMs = 20000; // Tổng chu kỳ 20s
-    const pauseMs = 2000;  // Nghỉ 2s ở đầu dòng
+    const pauseMs = 2000;  // Dừng 2s ở đầu dòng (x = 0)
+    const moveMs = 18000;  // Chạy đều 18s (tổng chu kỳ 20s)
+    const cycleMs = pauseMs + moveMs;
 
     const tick = (now: number) => {
-      if (startTime === null) startTime = now;
-      const elapsed = (now - startTime) % cycleMs;
+      if (animStartRef.current === null) {
+        animStartRef.current = now;
+      }
 
+      const elapsed = (now - animStartRef.current) % cycleMs;
       const boxEl = marqueeBoxRef.current;
       const spanEl = titleSpanRef.current;
 
@@ -67,28 +77,25 @@ export default function MusicPage() {
 
         let xPx = 0;
 
-        if (elapsed <= pauseMs) {
-          // 2s đầu: đứng yên ở đầu dòng (0px)
+        if (elapsed < pauseMs) {
+          // Đứng yên trọn 2s tại đầu dòng
           xPx = 0;
         } else {
-          // 18s còn lại: trượt đều sang trái từ 0px -> -textW, rồi từ mép phải (boxW) -> 0px
-          const moveDuration = cycleMs - pauseMs;
-          const progress = (elapsed - pauseMs) / moveDuration; // 0 -> 1
+          // Chạy đều sang trái: từ 0 -> -textW (biến mất hết), rồi từ boxW (mép phải sát nút) -> 0
+          const moveElapsed = elapsed - pauseMs;
+          const exitDist = textW;
+          const enterDist = boxW;
+          const totalDist = Math.max(1, exitDist + enterDist);
+          const traveled = (moveElapsed / moveMs) * totalDist;
 
-          const outDist = textW; // Quãng chữ chạy khuất sang trái
-          const totalDist = outDist + boxW + textW; // Chạy khuất trái -> vào từ mép phải sát nút -> về 0px
-          const traveled = progress * totalDist;
-
-          if (traveled <= outDist) {
+          if (traveled <= exitDist) {
             xPx = -traveled;
           } else {
-            // Từ mép phải (sát cụm nút) trượt đều sang trái về đúng 0px
-            const fromRightProgress = (traveled - outDist) / (boxW + textW);
-            xPx = boxW - fromRightProgress * (boxW + textW);
+            xPx = boxW - (traveled - exitDist);
           }
         }
 
-        spanEl.style.transform = `translate3d(${xPx}px, 0, 0)`;
+        spanEl.style.transform = `translate3d(${xPx.toFixed(2)}px, 0, 0)`;
       }
 
       rafId = requestAnimationFrame(tick);
@@ -513,7 +520,7 @@ export default function MusicPage() {
                     </div>
                   </div>
 
-                  {/* Khung giữa: chạy đều từ phải sang trái từng khung hình, nghỉ 2s đầu dòng */}
+                  {/* Khung giữa */}
                   <div
                     onClick={() => setCurrentTab('player')}
                     className="relative flex min-w-0 flex-1 cursor-pointer flex-col overflow-hidden"
