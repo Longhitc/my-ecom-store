@@ -470,7 +470,7 @@ export default function MusicPage() {
                       onClick={() => {
                         if (originalIndex !== -1) playTrack(originalIndex);
                       }}
-                      className={`relative overflow-hidden flex items-center justify-between p-2 rounded-xl cursor-pointer text-xs transition-colors border ${
+                      className={`relative overflow-hidden flex items-center justify-between p-2 py-1.5 rounded-xl cursor-pointer text-xs transition-colors border ${
                         isCurrent
                           ? 'bg-emerald-500/15 border-emerald-500/35'
                           : 'bg-neutral-900/60 hover:bg-neutral-800/80 border-transparent'
@@ -499,10 +499,10 @@ export default function MusicPage() {
                         )}
 
                         <div className="min-w-0 flex-1">
-                          <p className={`font-semibold text-[11px] truncate ${isCurrent ? 'text-emerald-300' : 'text-white'}`}>
+                          <p className={`font-semibold text-[11px] leading-[1.2] truncate ${isCurrent ? 'text-emerald-300' : 'text-white'}`}>
                             {t.title}
                           </p>
-                          <p className="text-[9px] text-neutral-400 truncate">{t.artist}</p>
+                          <p className="text-[9px] leading-[1.2] text-neutral-400 truncate">{t.artist}</p>
                         </div>
                       </div>
 
@@ -606,7 +606,7 @@ export default function MusicPage() {
           <div className="absolute bottom-0 left-0 right-0 bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800/80 z-30 rounded-b-3xl">
             {showMiniPlayer && currentTrack && (
               <div className="px-3 pt-2 pb-1.5 border-b border-neutral-800/70">
-                <div className="flex w-full items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-1 shadow-md animate-fadeIn">
+                <div className="flex h-[44px] w-full items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-1 shadow-md animate-fadeIn">
                   {/* Đĩa than mini */}
                   <div
                     onClick={() => setCurrentTab('player')}
