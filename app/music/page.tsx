@@ -20,16 +20,82 @@ export default function MusicPage() {
 
   const [currentTab, setCurrentTab] = useState<'player' | 'home' | 'search' | 'library' | 'create'>('home');
   const [showPlaylist, setShowPlaylist] = useState(false);
+  const [durationsMap, setDurationsMap] = useState<Record<string, number>>({});
 
   const marqueeBoxRef = useRef<HTMLDivElement | null>(null);
   const titleSpanRef = useRef<HTMLSpanElement | null>(null);
   const animStartRef = useRef<number | null>(null);
 
-  const formatTime = (timeInSeconds: number) => {
-    if (isNaN(timeInSeconds)) return '0:00';
+  const formatTime = (timeInSeconds?: number) => {
+    if (typeof timeInSeconds !== 'number' || isNaN(timeInSeconds) || timeInSeconds <= 0) {
+      return '0:00';
+    }
     const minutes = Math.floor(timeInSeconds / 60);
     const seconds = Math.floor(timeInSeconds % 60);
     return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+  };
+
+  const getTrackAudioSrc = (track: any): string | undefined => {
+    return track?.audio_url || track?.url || track?.src || track?.mp3_url;
+  };
+
+  // Đọc tổng thời lượng (metadata) của từng bài giống trang admin
+  useEffect(() => {
+    if (!tracks || tracks.length === 0) return;
+
+    const cleanupFns: Array<() => void> = [];
+
+    tracks.forEach((t: any, idx: number) => {
+      const key = String(t?.id ?? idx);
+      if (typeof t?.duration === 'number' && !isNaN(t.duration) && t.duration > 0) {
+        setDurationsMap(prev => (prev[key] === t.duration ? prev : { ...prev, [key]: t.duration }));
+        return;
+      }
+
+      const audioSrc = getTrackAudioSrc(t);
+      if (!audioSrc) return;
+
+      const probe = new Audio();
+      probe.preload = 'metadata';
+
+      const onLoadedMetadata = () => {
+        if (typeof probe.duration === 'number' && !isNaN(probe.duration) && isFinite(probe.duration) && probe.duration > 0) {
+          setDurationsMap(prev => (prev[key] === probe.duration ? prev : { ...prev, [key]: probe.duration }));
+        }
+      };
+
+      probe.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
+      probe.src = audioSrc;
+
+      cleanupFns.push(() => {
+        probe.removeEventListener('loadedmetadata', onLoadedMetadata);
+        probe.src = '';
+      });
+    });
+
+    return () => {
+      cleanupFns.forEach(fn => fn());
+    };
+  }, [tracks]);
+
+  const getTrackTotalSeconds = (track: any, trackKey: string, isCurrent: boolean): number => {
+    if (typeof track?.duration === 'number' && !isNaN(track.duration) && track.duration > 0) {
+      return track.duration;
+    }
+    if (typeof durationsMap[trackKey] === 'number' && !isNaN(durationsMap[trackKey]) && durationsMap[trackKey] > 0) {
+      return durationsMap[trackKey];
+    }
+    if (isCurrent && typeof duration === 'number' && !isNaN(duration) && duration > 0) {
+      return duration;
+    }
+    return 0;
+  };
+
+  const getTrackTimeProgressLabel = (track: any, trackKey: string, isCurrent: boolean) => {
+    const elapsedLabel = isCurrent ? formatTime(currentTime) : '0:00';
+    const totalSeconds = getTrackTotalSeconds(track, trackKey, isCurrent);
+    const totalLabel = formatTime(totalSeconds);
+    return `${elapsedLabel} / ${totalLabel}`;
   };
 
   const handleProgressBarClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -113,9 +179,11 @@ export default function MusicPage() {
     );
   }
 
+  const fallbackCover = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop';
+
   const albumCover = currentTrack?.cover_image && currentTrack.cover_image.startsWith('http')
     ? currentTrack.cover_image
-    : 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop';
+    : fallbackCover;
 
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -136,7 +204,20 @@ export default function MusicPage() {
 
       <div className="w-full max-w-xl h-[495px] sm:h-[630px] bg-neutral-900 border border-neutral-800 rounded-3xl p-3 sm:p-7 shadow-2xl flex flex-col items-center relative overflow-hidden transition-all duration-300">
 
-        <div className="w-full h-full flex flex-col relative overflow-hidden">
+        {/* BACKGROUND RIÊNG THEO BÀI HÁT ĐANG CHỌN */}
+        {currentTrack && (
+          <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+            <img
+              src={albumCover}
+              alt=""
+              aria-hidden="true"
+              className="h-full w-full scale-125 object-cover opacity-30 blur-2xl transition-all duration-500"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-neutral-950/75 via-neutral-900/80 to-neutral-950/95" />
+          </div>
+        )}
+
+        <div className="w-full h-full flex flex-col relative z-10 overflow-hidden">
 
           {/* 1. GIAO DIỆN PLAYER */}
           {currentTab === 'player' && (
@@ -364,7 +445,7 @@ export default function MusicPage() {
           {/* 2. MÀN HÌNH TRANG CHỦ (HOME) */}
           {currentTab === 'home' && (
             <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900 z-20">
+              <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">
                 <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Tất Cả</h2>
                 <button
                   onClick={() => setCurrentTab('player')}
@@ -376,24 +457,70 @@ export default function MusicPage() {
 
               <h3 className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider w-full text-left mb-1.5 px-1">Đề xuất gần đây</h3>
               <div className="w-full space-y-1.5 px-0.5">
-                {sortedTracksDesc.map((t, idx) => {
+                {sortedTracksDesc.map((t: any, idx) => {
                   const originalIndex = tracks.findIndex(item => item.id === t.id);
+                  const trackKey = String(t?.id ?? originalIndex);
+                  const isCurrent = currentTrack?.id === t.id;
+                  const trackCover = t.cover_image && t.cover_image.startsWith('http') ? t.cover_image : fallbackCover;
+                  const timeProgressLabel = getTrackTimeProgressLabel(t, trackKey, isCurrent);
+
                   return (
                     <div
                       key={t.id}
                       onClick={() => {
                         if (originalIndex !== -1) playTrack(originalIndex);
                       }}
-                      className="flex items-center justify-between p-1.5 rounded-xl hover:bg-neutral-800 cursor-pointer text-xs"
+                      className={`relative overflow-hidden flex items-center justify-between p-2 rounded-xl cursor-pointer text-xs transition-colors border ${
+                        isCurrent
+                          ? 'bg-emerald-500/15 border-emerald-500/35'
+                          : 'bg-neutral-900/60 hover:bg-neutral-800/80 border-transparent'
+                      }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-neutral-500 font-mono text-[10px]">{idx + 1}</span>
-                        <div className="truncate">
-                          <p className="font-semibold text-white text-[11px] truncate">{t.title}</p>
-                          <p className="text-[9px] text-neutral-400">{t.artist}</p>
+                      {isCurrent && (
+                        <img
+                          src={trackCover}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-md"
+                        />
+                      )}
+
+                      <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+                        {isCurrent && isPlaying ? (
+                          <span className="flex h-3.5 w-3.5 shrink-0 items-end justify-between gap-[1.5px]">
+                            <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-1" />
+                            <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-2" />
+                            <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-3" />
+                          </span>
+                        ) : (
+                          <span className={`font-mono text-[10px] w-3.5 text-center shrink-0 ${isCurrent ? 'text-emerald-400 font-bold' : 'text-neutral-500'}`}>
+                            {idx + 1}
+                          </span>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <p className={`font-semibold text-[11px] truncate ${isCurrent ? 'text-emerald-300' : 'text-white'}`}>
+                            {t.title}
+                          </p>
+                          <p className="text-[9px] text-neutral-400 truncate">{t.artist}</p>
                         </div>
                       </div>
-                      <span className="text-emerald-400 text-[10px]">Phát ▶</span>
+
+                      <div className="relative z-10 flex items-center gap-2.5 shrink-0">
+                        <span className="text-[10px] font-mono text-neutral-400">{timeProgressLabel}</span>
+                        <span
+                          className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform ${
+                            isCurrent && isPlaying
+                              ? 'bg-emerald-500 text-neutral-950 scale-105'
+                              : 'bg-sky-500/20 text-sky-400 hover:bg-sky-500 hover:text-neutral-950'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          <svg className="h-3.5 w-3.5 translate-x-[0.5px]" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M8 5v14l11-7z" />
+                          </svg>
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
@@ -404,7 +531,7 @@ export default function MusicPage() {
           {/* 3. MÀN HÌNH TÌM KIẾM (SEARCH) */}
           {currentTab === 'search' && (
             <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900 z-20">Tìm Kiếm</h2>
+              <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">Tìm Kiếm</h2>
               <input
                 type="text"
                 placeholder="Bạn muốn nghe bài gì, nghệ sĩ nào?"
@@ -425,7 +552,7 @@ export default function MusicPage() {
           {/* 4. MÀN HÌNH THƯ VIỆN (LIBRARY) */}
           {currentTab === 'library' && (
             <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900 z-20">
+              <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">
                 <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Thư Viện</h2>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full px-0.5">
@@ -455,7 +582,7 @@ export default function MusicPage() {
           {/* 5. MÀN HÌNH TẠO ALBUM (CREATE ALBUM) */}
           {currentTab === 'create' && (
             <div className="w-full h-full flex flex-col animate-fadeIn text-white text-center pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900 z-20">Tạo Album Mới</h2>
+              <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">Tạo Album Mới</h2>
               <div className="w-full space-y-2.5 text-left px-0.5">
                 <div>
                   <label className="text-[9px] text-neutral-400 uppercase font-semibold">Tên Album</label>
@@ -591,6 +718,33 @@ export default function MusicPage() {
             </div>
           </div>
         )}
+
+        <style jsx>{`
+          @keyframes zingEq1 {
+            0%, 100% { height: 4px; }
+            50% { height: 14px; }
+          }
+          @keyframes zingEq2 {
+            0%, 100% { height: 13px; }
+            50% { height: 4px; }
+          }
+          @keyframes zingEq3 {
+            0%, 100% { height: 7px; }
+            50% { height: 14px; }
+          }
+          .zing-bar-1 {
+            height: 6px;
+            animation: zingEq1 0.65s ease-in-out infinite;
+          }
+          .zing-bar-2 {
+            height: 12px;
+            animation: zingEq2 0.55s ease-in-out infinite;
+          }
+          .zing-bar-3 {
+            height: 8px;
+            animation: zingEq3 0.72s ease-in-out infinite;
+          }
+        `}</style>
 
       </div>
     </div>
