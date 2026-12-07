@@ -1,7 +1,188 @@
 'use client';
 
 import { useAudio } from '@/context/AudioContext';
-import { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+
+type ScrollThumbState = {
+  top: number;
+  height: number;
+  visible: boolean;
+};
+
+const EMPTY_THUMB: ScrollThumbState = {
+  top: 0,
+  height: 0,
+  visible: false,
+};
+
+function CustomVerticalScrollbar({
+  scrollRef,
+  depsKey,
+  className = '',
+}: {
+  scrollRef: React.RefObject<HTMLElement | null>;
+  depsKey: string | number;
+  className?: string;
+}) {
+  const [thumb, setThumb] = useState<ScrollThumbState>(EMPTY_THUMB);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const dragStateRef = useRef<{
+    startY: number;
+    startScrollTop: number;
+    maxScroll: number;
+    movableTrack: number;
+  } | null>(null);
+
+  const updateThumb = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const maxScroll = scrollHeight - clientHeight;
+
+    if (maxScroll <= 2 || clientHeight <= 0) {
+      setThumb(prev => (prev.visible ? EMPTY_THUMB : prev));
+      return;
+    }
+
+    const trackPadding = 6;
+    const usableTrack = Math.max(24, clientHeight - trackPadding * 2);
+    const rawHeight = (clientHeight / scrollHeight) * usableTrack;
+    const thumbHeight = Math.max(28, Math.min(usableTrack, rawHeight));
+    const movableTrack = Math.max(0, usableTrack - thumbHeight);
+    const ratio = Math.max(0, Math.min(1, scrollTop / maxScroll));
+    const thumbTop = trackPadding + ratio * movableTrack;
+
+    setThumb({
+      top: thumbTop,
+      height: thumbHeight,
+      visible: true,
+    });
+  }, [scrollRef]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const raf = requestAnimationFrame(updateThumb);
+    const onScroll = () => updateThumb();
+    el.addEventListener('scroll', onScroll, { passive: true });
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => updateThumb());
+      resizeObserver.observe(el);
+      if (el.firstElementChild) {
+        resizeObserver.observe(el.firstElementChild);
+      }
+    }
+
+    const parent = el.parentElement;
+    const onParentEnter = () => {
+      updateThumb();
+      setIsHovered(true);
+    };
+    const onParentLeave = () => {
+      setIsHovered(false);
+    };
+
+    parent?.addEventListener('mouseenter', onParentEnter);
+    parent?.addEventListener('mouseleave', onParentLeave);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener('scroll', onScroll);
+      resizeObserver?.disconnect();
+      parent?.removeEventListener('mouseenter', onParentEnter);
+      parent?.removeEventListener('mouseleave', onParentLeave);
+    };
+  }, [scrollRef, updateThumb, depsKey]);
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.userSelect = 'none';
+
+    const onMouseMove = (e: MouseEvent) => {
+      const el = scrollRef.current;
+      const drag = dragStateRef.current;
+      if (!el || !drag || drag.movableTrack <= 0) return;
+
+      const deltaY = e.clientY - drag.startY;
+      const deltaScroll = (deltaY / drag.movableTrack) * drag.maxScroll;
+      el.scrollTop = drag.startScrollTop + deltaScroll;
+      updateThumb();
+    };
+
+    const onMouseUp = () => {
+      setIsDragging(false);
+      dragStateRef.current = null;
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+
+    return () => {
+      document.body.style.userSelect = prevUserSelect;
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [isDragging, scrollRef, updateThumb]);
+
+  if (!thumb.visible) return null;
+
+  const active = isHovered || isDragging;
+
+  const handleThumbMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const trackPadding = 6;
+    const usableTrack = Math.max(24, el.clientHeight - trackPadding * 2);
+    const movableTrack = Math.max(1, usableTrack - thumb.height);
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+
+    dragStateRef.current = {
+      startY: e.clientY,
+      startScrollTop: el.scrollTop,
+      maxScroll,
+      movableTrack,
+    };
+    setIsDragging(true);
+  };
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute right-[2px] top-0 bottom-0 z-30 w-[7px] transition-opacity duration-200 ${
+        active ? 'opacity-100' : 'opacity-0'
+      } ${className}`}
+    >
+      <div
+        onMouseDown={handleThumbMouseDown}
+        onClick={e => e.stopPropagation()}
+        style={{
+          height: `${thumb.height}px`,
+          transform: `translate3d(0, ${thumb.top}px, 0)`,
+        }}
+        className={`pointer-events-auto mx-auto w-[4px] cursor-grab rounded-full transition-colors duration-150 active:cursor-grabbing ${
+          isDragging
+            ? 'bg-emerald-400/85'
+            : 'bg-neutral-400/45 hover:bg-emerald-300/75'
+        }`}
+      />
+    </div>
+  );
+}
+
+const NATIVE_SCROLLBAR_HIDDEN =
+  'overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]';
 
 export default function MusicPage() {
   const {
@@ -25,6 +206,9 @@ export default function MusicPage() {
   const marqueeBoxRef = useRef<HTMLDivElement | null>(null);
   const titleSpanRef = useRef<HTMLSpanElement | null>(null);
   const animStartRef = useRef<number | null>(null);
+
+  const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const playlistScrollRef = useRef<HTMLUListElement | null>(null);
 
   const formatTime = (timeInSeconds?: number) => {
     if (typeof timeInSeconds !== 'number' || isNaN(timeInSeconds) || timeInSeconds <= 0) {
@@ -171,7 +355,7 @@ export default function MusicPage() {
     return () => cancelAnimationFrame(rafId);
   }, [showMiniPlayer, isPlaying, currentTrack?.title]);
 
-  if (tracks.length === 0) {
+  if (!tracks || tracks.length === 0) {
     return (
       <div className="container mx-auto px-4 py-12 min-h-[75vh] flex items-center justify-center text-emerald-400 font-serif">
         <div className="animate-pulse tracking-widest">Đang tải giai điệu...</div>
@@ -198,6 +382,8 @@ export default function MusicPage() {
 
   // SẮP XẾP ĐỀ XUẤT GẦN ĐÂY THEO THỨ TỰ GIẢM DẦN (MỚI NHẤT LÊN ĐẦU)
   const sortedTracksDesc = [...tracks].sort((a, b) => (b.track_order || 0) - (a.track_order || 0));
+
+  const mainScrollDepsKey = `${currentTab}-${sortedTracksDesc.length}-${uniqueAlbums.length}-${Boolean(showMiniPlayer)}`;
 
   return (
     <div className="container mx-auto px-3 py-2 min-h-[80vh] flex flex-col items-center justify-start">
@@ -399,203 +585,227 @@ export default function MusicPage() {
                     </button>
                   </div>
 
-                  <ul className="space-y-2 overflow-y-auto flex-1 pr-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-                    {currentAlbumTracks.map((t, idx) => {
-                      const isCurrent = currentTrack?.id === t.id;
-                      const originalIndex = tracks.findIndex(item => item.id === t.id);
+                  <div className="relative flex-1 min-h-0 flex">
+                    <ul
+                      ref={playlistScrollRef}
+                      className={`space-y-2 flex-1 pr-3 ${NATIVE_SCROLLBAR_HIDDEN}`}
+                    >
+                      {currentAlbumTracks.map((t, idx) => {
+                        const isCurrent = currentTrack?.id === t.id;
+                        const originalIndex = tracks.findIndex(item => item.id === t.id);
 
-                      return (
-                        <li
-                          key={t.id}
-                          onClick={() => {
-                            if (originalIndex !== -1) playTrack(originalIndex);
-                            setShowPlaylist(false);
-                          }}
-                          className={`text-xs p-3 rounded-xl cursor-pointer transition-colors flex items-center gap-3 ${
-                            isCurrent
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold'
-                              : 'hover:bg-neutral-800/80 text-neutral-300 border border-transparent'
-                          }`}
-                        >
-                          <span className="text-[11px] text-neutral-500 font-mono shrink-0 font-bold">
-                            {idx < 9 ? `0${idx + 1}` : idx + 1}
-                          </span>
-
-                          <div className="flex flex-col flex-1 min-w-0">
-                            <span className={`font-semibold text-xs tracking-wide leading-snug break-words ${isCurrent ? 'text-emerald-400' : 'text-white'}`}>
-                              {t.title}
+                        return (
+                          <li
+                            key={t.id}
+                            onClick={() => {
+                              if (originalIndex !== -1) playTrack(originalIndex);
+                              setShowPlaylist(false);
+                            }}
+                            className={`text-xs p-3 rounded-xl cursor-pointer transition-colors flex items-center gap-3 ${
+                              isCurrent
+                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold'
+                                : 'hover:bg-neutral-800/80 text-neutral-300 border border-transparent'
+                            }`}
+                          >
+                            <span className="text-[11px] text-neutral-500 font-mono shrink-0 font-bold">
+                              {idx < 9 ? `0${idx + 1}` : idx + 1}
                             </span>
-                            <span className="text-[10px] text-neutral-400 mt-0.5 truncate">
-                              {t.artist}
-                            </span>
-                          </div>
 
-                          {isCurrent && (
-                            <span className="text-xs text-emerald-400 font-bold shrink-0">▶</span>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                            <div className="flex flex-col flex-1 min-w-0">
+                              <span className={`font-semibold text-xs tracking-wide leading-snug break-words ${isCurrent ? 'text-emerald-400' : 'text-white'}`}>
+                                {t.title}
+                              </span>
+                              <span className="text-[10px] text-neutral-400 mt-0.5 truncate">
+                                {t.artist}
+                              </span>
+                            </div>
+
+                            {isCurrent && (
+                              <span className="text-xs text-emerald-400 font-bold shrink-0">▶</span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <CustomVerticalScrollbar
+                      scrollRef={playlistScrollRef}
+                      depsKey={`playlist-${currentAlbumTracks.length}-${showPlaylist}`}
+                    />
+                  </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* 2. MÀN HÌNH TRANG CHỦ (HOME) */}
-          {currentTab === 'home' && (
-            <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <div className="flex items-center justify-between w-full pt-1.5 pb-3 px-1 sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">
-                <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Tất Cả</h2>
-                <button
-                  onClick={() => setCurrentTab('player')}
-                  className="text-[10px] bg-neutral-800 px-2.5 py-1 rounded-full text-emerald-400 font-semibold hover:bg-neutral-700"
-                >
-                  🎵 Mở Player
-                </button>
-              </div>
+          {/* VÙNG CUỘN CHUNG CHO HOME / SEARCH / LIBRARY / CREATE */}
+          {currentTab !== 'player' && (
+            <div className="relative flex-1 min-h-0 w-full flex">
+              <div
+                ref={mainScrollRef}
+                className={`w-full h-full flex flex-col animate-fadeIn text-white pb-28 pr-2.5 ${NATIVE_SCROLLBAR_HIDDEN}`}
+              >
+                {/* 2. MÀN HÌNH TRANG CHỦ (HOME) */}
+                {currentTab === 'home' && (
+                  <>
+                    <div className="flex items-center justify-between w-full pt-1.5 pb-3 px-1 sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">
+                      <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Tất Cả</h2>
+                      <button
+                        onClick={() => setCurrentTab('player')}
+                        className="text-[10px] bg-neutral-800 px-2.5 py-1 rounded-full text-emerald-400 font-semibold hover:bg-neutral-700"
+                      >
+                        🎵 Mở Player
+                      </button>
+                    </div>
 
-              <h3 className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider w-full text-left mb-1.5 px-1">Đề xuất gần đây</h3>
-              <div className="w-full space-y-1.5 px-0.5">
-                {sortedTracksDesc.map((t: any, idx) => {
-                  const originalIndex = tracks.findIndex(item => item.id === t.id);
-                  const trackKey = String(t?.id ?? originalIndex);
-                  const isCurrent = currentTrack?.id === t.id;
-                  const trackCover = t.cover_image && t.cover_image.startsWith('http') ? t.cover_image : fallbackCover;
-                  const timeProgressLabel = getTrackTimeProgressLabel(t, trackKey, isCurrent);
+                    <h3 className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider w-full text-left mb-1.5 px-1">Đề xuất gần đây</h3>
+                    <div className="w-full space-y-1.5 px-0.5">
+                      {sortedTracksDesc.map((t: any, idx) => {
+                        const originalIndex = tracks.findIndex(item => item.id === t.id);
+                        const trackKey = String(t?.id ?? originalIndex);
+                        const isCurrent = currentTrack?.id === t.id;
+                        const trackCover = t.cover_image && t.cover_image.startsWith('http') ? t.cover_image : fallbackCover;
+                        const timeProgressLabel = getTrackTimeProgressLabel(t, trackKey, isCurrent);
 
-                  return (
-                    <div
-                      key={t.id}
-                      onClick={() => {
-                        if (originalIndex !== -1) playTrack(originalIndex);
-                      }}
-                      className={`relative overflow-hidden flex items-center justify-between p-2 py-1.5 rounded-xl cursor-pointer text-xs transition-colors border ${
-                        isCurrent
-                          ? 'bg-emerald-500/15 border-emerald-500/35'
-                          : 'bg-neutral-900/60 hover:bg-neutral-800/80 border-transparent'
-                      }`}
-                    >
-                      {isCurrent && (
-                        <img
-                          src={trackCover}
-                          alt=""
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-md"
-                        />
-                      )}
+                        return (
+                          <div
+                            key={t.id}
+                            onClick={() => {
+                              if (originalIndex !== -1) playTrack(originalIndex);
+                            }}
+                            className={`relative overflow-hidden flex items-center justify-between p-2 py-1.5 rounded-xl cursor-pointer text-xs transition-colors border ${
+                              isCurrent
+                                ? 'bg-emerald-500/15 border-emerald-500/35'
+                                : 'bg-neutral-900/60 hover:bg-neutral-800/80 border-transparent'
+                            }`}
+                          >
+                            {isCurrent && (
+                              <img
+                                src={trackCover}
+                                alt=""
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-md"
+                              />
+                            )}
 
-                      <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1 pr-2">
-                        {isCurrent && isPlaying ? (
-                          <span className="flex h-3.5 w-3.5 shrink-0 items-end justify-between gap-[1.5px]">
-                            <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-1" />
-                            <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-2" />
-                            <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-3" />
-                          </span>
-                        ) : (
-                          <span className={`font-mono text-[10px] w-3.5 text-center shrink-0 ${isCurrent ? 'text-emerald-400 font-bold' : 'text-neutral-500'}`}>
-                            {idx + 1}
-                          </span>
-                        )}
+                            <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+                              {isCurrent && isPlaying ? (
+                                <span className="flex h-3.5 w-3.5 shrink-0 items-end justify-between gap-[1.5px]">
+                                  <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-1" />
+                                  <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-2" />
+                                  <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-3" />
+                                </span>
+                              ) : (
+                                <span className={`font-mono text-[10px] w-3.5 text-center shrink-0 ${isCurrent ? 'text-emerald-400 font-bold' : 'text-neutral-500'}`}>
+                                  {idx + 1}
+                                </span>
+                              )}
 
-                        <div className="min-w-0 flex-1">
-                          <p className={`font-semibold text-[11px] leading-[1.25] truncate ${isCurrent ? 'text-emerald-300' : 'text-white'}`}>
-                            {t.title}
-                          </p>
-                          <p className="text-[9px] leading-[1.25] text-neutral-400 truncate">{t.artist}</p>
-                        </div>
-                      </div>
+                              <div className="min-w-0 flex-1">
+                                <p className={`font-semibold text-[11px] leading-[1.25] truncate ${isCurrent ? 'text-emerald-300' : 'text-white'}`}>
+                                  {t.title}
+                                </p>
+                                <p className="text-[9px] leading-[1.25] text-neutral-400 truncate">{t.artist}</p>
+                              </div>
+                            </div>
 
-                      <div className="relative z-10 flex items-center gap-2.5 shrink-0">
-                        <span className="text-[10px] font-mono text-neutral-400">{timeProgressLabel}</span>
-                        <span
-                          className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform ${
-                            isCurrent && isPlaying
-                              ? 'bg-emerald-500 text-neutral-950 scale-105'
-                              : 'bg-sky-500/20 text-sky-400 hover:bg-sky-500 hover:text-neutral-950'
-                          }`}
-                          aria-hidden="true"
-                        >
-                          <svg className="h-3.5 w-3.5 translate-x-[0.5px]" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M8 5v14l11-7z" />
-                          </svg>
-                        </span>
+                            <div className="relative z-10 flex items-center gap-2.5 shrink-0">
+                              <span className="text-[10px] font-mono text-neutral-400">{timeProgressLabel}</span>
+                              <span
+                                className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform ${
+                                  isCurrent && isPlaying
+                                    ? 'bg-emerald-500 text-neutral-950 scale-105'
+                                    : 'bg-sky-500/20 text-sky-400 hover:bg-sky-500 hover:text-neutral-950'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                <svg className="h-3.5 w-3.5 translate-x-[0.5px]" viewBox="0 0 24 24" fill="currentColor">
+                                  <path d="M8 5v14l11-7z" />
+                                </svg>
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
+                {/* 3. MÀN HÌNH TÌM KIẾM (SEARCH) */}
+                {currentTab === 'search' && (
+                  <>
+                    <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">Tìm Kiếm</h2>
+                    <input
+                      type="text"
+                      placeholder="Bạn muốn nghe bài gì, nghệ sĩ nào?"
+                      className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 mb-3"
+                    />
+                    <div className="w-full text-left px-0.5">
+                      <p className="text-[10px] text-neutral-400 mb-2">Duyệt tìm tất cả</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="bg-gradient-to-br from-pink-600 to-purple-700 p-2.5 rounded-xl font-bold text-xs">Nhạc Việt</div>
+                        <div className="bg-gradient-to-br from-blue-600 to-indigo-700 p-2.5 rounded-xl font-bold text-xs">TikTok Hits</div>
+                        <div className="bg-gradient-to-br from-emerald-600 to-teal-700 p-2.5 rounded-xl font-bold text-xs">Ballad Buồn</div>
+                        <div className="bg-gradient-to-br from-amber-600 to-orange-700 p-2.5 rounded-xl font-bold text-xs">Remix Sôi Động</div>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                  </>
+                )}
 
-          {/* 3. MÀN HÌNH TÌM KIẾM (SEARCH) */}
-          {currentTab === 'search' && (
-            <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">Tìm Kiếm</h2>
-              <input
-                type="text"
-                placeholder="Bạn muốn nghe bài gì, nghệ sĩ nào?"
-                className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 mb-3"
-              />
-              <div className="w-full text-left px-0.5">
-                <p className="text-[10px] text-neutral-400 mb-2">Duyệt tìm tất cả</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="bg-gradient-to-br from-pink-600 to-purple-700 p-2.5 rounded-xl font-bold text-xs">Nhạc Việt</div>
-                  <div className="bg-gradient-to-br from-blue-600 to-indigo-700 p-2.5 rounded-xl font-bold text-xs">TikTok Hits</div>
-                  <div className="bg-gradient-to-br from-emerald-600 to-teal-700 p-2.5 rounded-xl font-bold text-xs">Ballad Buồn</div>
-                  <div className="bg-gradient-to-br from-amber-600 to-orange-700 p-2.5 rounded-xl font-bold text-xs">Remix Sôi Động</div>
-                </div>
-              </div>
-            </div>
-          )}
+                {/* 4. MÀN HÌNH THƯ VIỆN (LIBRARY) */}
+                {currentTab === 'library' && (
+                  <>
+                    <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">
+                      <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Thư Viện</h2>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full px-0.5">
+                      {uniqueAlbums.map((album, idx) => (
+                        <div
+                          key={idx}
+                          onClick={() => {
+                            const firstTrackIdx = tracks.findIndex(t => (t.album_title || 'Tuyển tập') === album.title);
+                            if (firstTrackIdx !== -1) playTrack(firstTrackIdx);
+                            setCurrentTab('player');
+                          }}
+                          className="bg-neutral-800/80 hover:bg-neutral-800 p-2.5 rounded-xl cursor-pointer flex items-center gap-3 transition-colors border border-neutral-700/50"
+                        >
+                          <img src={album.cover} alt={album.title} className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                          <div className="flex flex-col min-w-0 flex-1">
+                            <span className="text-[11px] font-bold text-white leading-snug break-words">
+                              {album.title}
+                            </span>
+                            <span className="text-[9px] text-emerald-400 mt-0.5">Album tuyển tập</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
 
-          {/* 4. MÀN HÌNH THƯ VIỆN (LIBRARY) */}
-          {currentTab === 'library' && (
-            <div className="w-full h-full flex flex-col animate-fadeIn text-white pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">
-                <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Thư Viện</h2>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full px-0.5">
-                {uniqueAlbums.map((album, idx) => (
-                  <div
-                    key={idx}
-                    onClick={() => {
-                      const firstTrackIdx = tracks.findIndex(t => (t.album_title || 'Tuyển tập') === album.title);
-                      if (firstTrackIdx !== -1) playTrack(firstTrackIdx);
-                      setCurrentTab('player');
-                    }}
-                    className="bg-neutral-800/80 hover:bg-neutral-800 p-2.5 rounded-xl cursor-pointer flex items-center gap-3 transition-colors border border-neutral-700/50"
-                  >
-                    <img src={album.cover} alt={album.title} className="w-10 h-10 rounded-lg object-cover shrink-0" />
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <span className="text-[11px] font-bold text-white leading-snug break-words">
-                        {album.title}
-                      </span>
-                      <span className="text-[9px] text-emerald-400 mt-0.5">Album tuyển tập</span>
+                {/* 5. MÀN HÌNH TẠO ALBUM (CREATE ALBUM) */}
+                {currentTab === 'create' && (
+                  <div className="text-center">
+                    <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">Tạo Album Mới</h2>
+                    <div className="w-full space-y-2.5 text-left px-0.5">
+                      <div>
+                        <label className="text-[9px] text-neutral-400 uppercase font-semibold">Tên Album</label>
+                        <input type="text" placeholder="Nhập tên album của bạn..." className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-2 text-xs text-white mt-1 focus:outline-none focus:border-emerald-500" />
+                      </div>
+                      <div>
+                        <label className="text-[9px] text-neutral-400 uppercase font-semibold">Mô tả / Tuyển tập</label>
+                        <input type="text" placeholder="Nhập mô tả album..." className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-2 text-xs text-white mt-1 focus:outline-none focus:border-emerald-500" />
+                      </div>
+                      <button onClick={() => alert('Đã tạo album thành công!')} className="w-full py-2.5 bg-emerald-500 text-neutral-950 font-bold rounded-xl text-xs hover:bg-emerald-400 transition-colors mt-2">
+                        Lưu & Tạo Album
+                      </button>
                     </div>
                   </div>
-                ))}
+                )}
               </div>
-            </div>
-          )}
 
-          {/* 5. MÀN HÌNH TẠO ALBUM (CREATE ALBUM) */}
-          {currentTab === 'create' && (
-            <div className="w-full h-full flex flex-col animate-fadeIn text-white text-center pb-28 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">Tạo Album Mới</h2>
-              <div className="w-full space-y-2.5 text-left px-0.5">
-                <div>
-                  <label className="text-[9px] text-neutral-400 uppercase font-semibold">Tên Album</label>
-                  <input type="text" placeholder="Nhập tên album của bạn..." className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-2 text-xs text-white mt-1 focus:outline-none focus:border-emerald-500" />
-                </div>
-                <div>
-                  <label className="text-[9px] text-neutral-400 uppercase font-semibold">Mô tả / Tuyển tập</label>
-                  <input type="text" placeholder="Nhập mô tả album..." className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-2 text-xs text-white mt-1 focus:outline-none focus:border-emerald-500" />
-                </div>
-                <button onClick={() => alert('Đã tạo album thành công!')} className="w-full py-2.5 bg-emerald-500 text-neutral-950 font-bold rounded-xl text-xs hover:bg-emerald-400 transition-colors mt-2">
-                  Lưu & Tạo Album
-                </button>
-              </div>
+              <CustomVerticalScrollbar
+                scrollRef={mainScrollRef}
+                depsKey={mainScrollDepsKey}
+              />
             </div>
           )}
 
