@@ -2,9 +2,96 @@
 
 import { useAudio } from '@/context/AudioContext';
 import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 
 interface MiniPlayerProps {
   variant?: 'desktop' | 'mobile';
+}
+
+function SingleRelayTitle({
+  title,
+  isActive,
+  textClassName,
+}: {
+  title: string;
+  isActive: boolean;
+  textClassName: string;
+}) {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const spanRef = useRef<HTMLSpanElement | null>(null);
+  const animStartRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    animStartRef.current = null;
+    if (spanRef.current) {
+      spanRef.current.style.transform = 'translate3d(0px, 0, 0)';
+    }
+  }, [title, isActive]);
+
+  useEffect(() => {
+    if (!isActive) {
+      if (spanRef.current) {
+        spanRef.current.style.transform = 'translate3d(0px, 0, 0)';
+      }
+      return;
+    }
+
+    let rafId = 0;
+    const pauseMs = 2000;  // Đứng yên 2s ở đầu dòng (x = 0)
+    const moveMs = 14000;  // Chạy đều 1 chiều từ trái qua phải (dịch x sang trái và vòng từ mép phải vào)
+    const cycleMs = pauseMs + moveMs;
+
+    const tick = (now: number) => {
+      if (animStartRef.current === null) {
+        animStartRef.current = now;
+      }
+
+      const elapsed = (now - animStartRef.current) % cycleMs;
+      const boxEl = boxRef.current;
+      const spanEl = spanRef.current;
+
+      if (boxEl && spanEl) {
+        const boxW = boxEl.clientWidth || 160;
+        const textW = spanEl.scrollWidth || 80;
+
+        let xPx = 0;
+
+        if (elapsed < pauseMs) {
+          xPx = 0;
+        } else {
+          const moveElapsed = elapsed - pauseMs;
+          const exitDist = textW;
+          const enterDist = boxW;
+          const totalDist = Math.max(1, exitDist + enterDist);
+          const traveled = (moveElapsed / moveMs) * totalDist;
+
+          if (traveled <= exitDist) {
+            xPx = -traveled;
+          } else {
+            xPx = boxW - (traveled - exitDist);
+          }
+        }
+
+        spanEl.style.transform = `translate3d(${xPx.toFixed(2)}px, 0, 0)`;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isActive, title]);
+
+  return (
+    <div ref={boxRef} className="relative w-full overflow-hidden whitespace-nowrap">
+      <span
+        ref={spanRef}
+        className={`inline-block will-change-transform ${textClassName}`}
+      >
+        {title}
+      </span>
+    </div>
+  );
 }
 
 export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
@@ -35,21 +122,16 @@ export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
           </div>
         </div>
 
-        {/* Thông tin bài hát trên mobile: Chạy 1 chiều nối vòng, chữ trái trôi hết thì chữ phải nối tiếp */}
+        {/* Thông tin bài hát trên mobile */}
         <div
           onClick={() => router.push('/music')}
           className="relative flex min-w-0 flex-1 cursor-pointer flex-col overflow-hidden"
         >
-          <div className="relative flex w-full overflow-hidden whitespace-nowrap">
-            <div className="inline-flex animate-mobile-relay">
-              <span className="pr-44 text-[11px] font-medium leading-tight text-white">
-                {currentTrack.title}
-              </span>
-              <span className="pr-44 text-[11px] font-medium leading-tight text-white">
-                {currentTrack.title}
-              </span>
-            </div>
-          </div>
+          <SingleRelayTitle
+            title={currentTrack.title}
+            isActive={isPlaying && !isHidden}
+            textClassName="text-[11px] font-medium leading-tight text-white"
+          />
           <span className="truncate text-[9px] leading-tight text-emerald-400">
             {currentTrack.artist}
           </span>
@@ -82,30 +164,10 @@ export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
             ⏭
           </button>
         </div>
-
-        <style jsx>{`
-          @keyframes mobileRelay {
-            0%, 10% {
-              transform: translateX(0%);
-            }
-            88% {
-              transform: translateX(-50%);
-            }
-            88.01%, 100% {
-              transform: translateX(0%);
-            }
-          }
-          .animate-mobile-relay {
-            display: inline-flex;
-            white-space: nowrap;
-            animation: mobileRelay 16s linear infinite;
-          }
-        `}</style>
       </div>
     );
   }
 
-  // Thêm điều kiện loại trừ trang /music và /admin/music cho desktop
   if (isHidden) {
     return <div className="hidden w-[240px] md:block"></div>;
   }
@@ -129,21 +191,16 @@ export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
         </div>
       </div>
 
-      {/* Thông tin bài hát: Dừng đúng 1 giây ở đầu rồi chạy một chiều dứt khoát */}
+      {/* Thông tin bài hát trên desktop */}
       <div
         onClick={() => router.push('/music')}
         className="relative flex min-w-0 flex-1 cursor-pointer flex-col overflow-hidden"
       >
-        <div className="relative flex w-full overflow-hidden whitespace-nowrap">
-          <div className="inline-flex animate-one-way-marquee">
-            <span className="pr-12 text-xs font-medium leading-tight text-white">
-              {currentTrack.title}
-            </span>
-            <span className="pr-12 text-xs font-medium leading-tight text-white">
-              {currentTrack.title}
-            </span>
-          </div>
-        </div>
+        <SingleRelayTitle
+          title={currentTrack.title}
+          isActive={isPlaying && !isHidden}
+          textClassName="text-xs font-medium leading-tight text-white"
+        />
         <span className="truncate text-[10px] text-emerald-400">
           {currentTrack.artist}
         </span>
@@ -161,26 +218,6 @@ export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
         </button>
         <button onClick={handleNext} className="p-1 text-xs text-neutral-400 transition-colors hover:text-white" title="Bài sau">⏭</button>
       </div>
-
-      {/* CSS Keyframes: Dừng nghỉ đúng 1 giây ở 0% -> Chạy đều trái -> Nhảy về 0% tức thì */}
-      <style jsx>{`
-        @keyframes oneWayMarquee {
-          0%, 12% {
-            transform: translateX(0%);
-          }
-          78% {
-            transform: translateX(-50%);
-          }
-          78.1%, 100% {
-            transform: translateX(0%);
-          }
-        }
-        .animate-one-way-marquee {
-          display: inline-flex;
-          white-space: nowrap;
-          animation: oneWayMarquee 10s linear infinite;
-        }
-      `}</style>
     </div>
   );
 }
