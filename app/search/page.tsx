@@ -1,19 +1,190 @@
-'use client';
-
-import Grid from 'components/grid';
+import Grid from "components/grid";
+import { defaultSort, sorting } from "lib/constants";
+import { db } from 'lib/turso';
+import type { Metadata } from "next";
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
 
-interface SearchProductItem {
-  id: string;
-  handle: string;
-  title: string;
-  altText: string;
-  originalPrice: string;
-  promoPrice: string;
-  hasPromo: boolean;
-  discount: string;
-  imageUrl: string;
+export const revalidate = 900;
+
+const PAGE_SIZE = 20;
+
+export const metadata: Metadata = {
+  title: "Tất cả sản phẩm | ĐẸP VÀ XINH SHOP",
+  description: "Danh sách tất cả sản phẩm tại ĐẸP VÀ XINH SHOP",
+};
+
+function getBucketedVnTimestamp(bucketMinutes = 5): string {
+  const bucketMs = bucketMinutes * 60 * 1000;
+  const bucketedDate = new Date(Math.floor(Date.now() / bucketMs) * bucketMs);
+  return bucketedDate
+    .toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
+    .replace(" ", "T")
+    .slice(0, 16);
+}
+
+function mapProductRow(row: any) {
+  const rawPrice = Number(row.original_price ?? row.min_price ?? 0);
+  const rawPromoPrice = Number(row.promo_price ?? 0);
+  const roundedPromoPrice = Math.ceil(rawPromoPrice / 1000) * 1000;
+
+  const hasPromo =
+    Number(row.is_promoted) === 1 &&
+    row.promo_price !== null &&
+    row.promo_price !== undefined &&
+    roundedPromoPrice < rawPrice &&
+    rawPrice > 0;
+
+  const originalPriceFormatted = `${rawPrice.toLocaleString('vi-VN')} đ`;
+  const promoPriceFormatted = hasPromo
+    ? `${roundedPromoPrice.toLocaleString('vi-VN')} đ`
+    : originalPriceFormatted;
+
+  const discountText =
+    row.discount_type === 'percent'
+      ? `-${row.discount_value}%`
+      : `-${Number(row.discount_value || 0).toLocaleString('vi-VN')}đ`;
+
+  return {
+    id: String(row.id),
+    handle: String(row.handle || row.id),
+    title: String(row.title || row.featured_image_alt || 'Sản phẩm'),
+    rawPrice: hasPromo ? roundedPromoPrice : rawPrice,
+    originalPrice: originalPriceFormatted,
+    promoPrice: promoPriceFormatted,
+    hasPromo,
+    discount: discountText,
+    imageUrl: String(row.featured_image_url || ''),
+  };
+}
+
+async function getAllProducts(sort?: string, query?: string, page: number = 1) {
+  try {
+    const { sortKey, reverse } =
+      sorting.find((item) => item.slug === sort) || defaultSort;
+
+    const nowVn = getBucketedVnTimestamp(5);
+    const activeFilter = `(p.is_active IS NULL OR (p.is_active != 0 AND p.is_active != '0' AND p.is_active != 'false'))`;
+
+    const trimmedQuery = (query || '').trim();
+    const whereClause = trimmedQuery
+      ? `WHERE ${activeFilter} AND (LOWER(p.title) LIKE ? OR LOWER(p.featured_image_alt) LIKE ? OR LOWER(p.id) LIKE ?)`
+      : `WHERE ${activeFilter}`;
+
+    const likePattern = `%${trimmedQuery.toLowerCase()}%`;
+    const filterArgs = trimmedQuery ? [likePattern, likePattern, likePattern] : [];
+
+    const safeReqPage = Math.max(1, Number.isFinite(page) ? Math.floor(page) : 1);
+
+    const baseProductsCte = `
+      WITH matched_products AS (
+        SELECT DISTINCT
+          p.id,
+          p.handle,
+          p.title,
+          p.featured_image_alt,
+          p.min_price,
+          p.featured_image_url,
+          p.created_at
+        FROM products p
+        ${whereClause}
+      )
+    `;
+
+    if (sortKey !== "PRICE") {
+      const offset = (safeReqPage - 1) * PAGE_SIZE;
+
+      const pagedSql = `
+        ${baseProductsCte},
+        paged_products AS (
+          SELECT
+            mp.*,
+            COUNT(*) OVER() AS total_count
+          FROM matched_products mp
+          ORDER BY mp.created_at DESC
+          LIMIT ? OFFSET ?
+        )
+        SELECT
+          pp.id,
+          pp.handle,
+          pp.title,
+          pp.featured_image_alt,
+          pp.min_price,
+          pp.featured_image_url,
+          pp.created_at,
+          pp.total_count,
+          pp.min_price AS original_price,
+          MIN(pi.promo_price) AS promo_price,
+          MIN(pi.discount_value) AS discount_value,
+          MIN(pi.discount_type) AS discount_type,
+          MAX(CASE WHEN prm.status = 'active' AND prm.start_date <= ? AND prm.end_date >= ? THEN 1 ELSE 0 END) AS is_promoted
+        FROM paged_products pp
+        LEFT JOIN promotion_items pi ON pp.id = pi.product_id
+        LEFT JOIN promotions prm ON pi.promotion_id = prm.id
+        GROUP BY pp.id
+        ORDER BY pp.created_at DESC
+      `;
+
+      const result = await db.execute({
+        sql: pagedSql,
+        args: [...filterArgs, PAGE_SIZE, offset, nowVn, nowVn],
+      });
+
+      const totalProducts = Number(result.rows[0]?.total_count || 0);
+      const totalPages = Math.ceil(totalProducts / PAGE_SIZE) || 1;
+      const safePage = Math.min(safeReqPage, totalPages);
+
+      return {
+        products: result.rows.map(mapProductRow),
+        totalPages,
+        currentPage: safePage,
+        totalProducts,
+      };
+    }
+
+    const sortedSql = `
+      ${baseProductsCte}
+      SELECT
+        mp.id,
+        mp.handle,
+        mp.title,
+        mp.featured_image_alt,
+        mp.min_price,
+        mp.featured_image_url,
+        mp.created_at,
+        mp.min_price AS original_price,
+        MIN(pi.promo_price) AS promo_price,
+        MIN(pi.discount_value) AS discount_value,
+        MIN(pi.discount_type) AS discount_type,
+        MAX(CASE WHEN prm.status = 'active' AND prm.start_date <= ? AND prm.end_date >= ? THEN 1 ELSE 0 END) AS is_promoted
+      FROM matched_products mp
+      LEFT JOIN promotion_items pi ON mp.id = pi.product_id
+      LEFT JOIN promotions prm ON pi.promotion_id = prm.id
+      GROUP BY mp.id
+    `;
+
+    const result = await db.execute({
+      sql: sortedSql,
+      args: [...filterArgs, nowVn, nowVn],
+    });
+
+    const products = result.rows.map(mapProductRow);
+    products.sort((a, b) => (reverse ? b.rawPrice - a.rawPrice : a.rawPrice - b.rawPrice));
+
+    const totalProducts = products.length;
+    const totalPages = Math.ceil(totalProducts / PAGE_SIZE) || 1;
+    const safePage = Math.min(safeReqPage, totalPages);
+    const startIndex = (safePage - 1) * PAGE_SIZE;
+
+    return {
+      products: products.slice(startIndex, startIndex + PAGE_SIZE),
+      totalPages,
+      currentPage: safePage,
+      totalProducts,
+    };
+  } catch (error) {
+    console.error("Lỗi lấy danh sách tất cả sản phẩm:", error);
+    return { products: [], totalPages: 1, currentPage: 1, totalProducts: 0 };
+  }
 }
 
 function getPaginationNumbers(currentPage: number, totalPages: number) {
@@ -51,174 +222,90 @@ function getPaginationNumbers(currentPage: number, totalPages: number) {
   return rangeWithDots;
 }
 
-export default function SearchPage() {
-  const [allProducts, setAllProducts] = useState<SearchProductItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 20;
+export default async function SearchPage(props: {
+  searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const searchParams = (await props.searchParams) || {};
+  const { sort, q, page: pageParam } = searchParams as { [key: string]: string };
 
-  useEffect(() => {
-    let isMounted = true;
+  const currentPage = Number(pageParam) || 1;
+  const { products, totalPages, totalProducts } = await getAllProducts(sort, q, currentPage);
 
-    async function loadCatalog() {
-      setLoading(true);
-      try {
-        const res = await fetch('/api/admin/products', { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = await res.json();
-        const rawList: any[] = Array.isArray(data?.products) ? data.products : [];
+  const createPageUrl = (pageNumber: number) => {
+    const paramsObj = new URLSearchParams();
+    if (sort) paramsObj.set('sort', sort);
+    if (q) paramsObj.set('q', q);
+    paramsObj.set('page', pageNumber.toString());
+    return `?${paramsObj.toString()}`;
+  };
 
-        const mapped: SearchProductItem[] = rawList
-          .filter((row: any) => {
-            const active = row?.is_active;
-            return active === undefined || active === null || (active !== 0 && active !== '0' && active !== 'false' && active !== false);
-          })
-          .map((row: any) => {
-            const rawPrice = Number(row.price ?? row.min_price ?? 0);
-            const rawPromoPrice = Number(row.promo_price ?? 0);
-            const roundedPromoPrice = Math.ceil(rawPromoPrice / 1000) * 1000;
-
-            const hasPromo =
-              Number(row.is_promoted) === 1 &&
-              row.promo_price !== null &&
-              row.promo_price !== undefined &&
-              roundedPromoPrice < rawPrice &&
-              rawPrice > 0;
-
-            const originalPriceFormatted = `${rawPrice.toLocaleString('vi-VN')} đ`;
-            const promoPriceFormatted = hasPromo
-              ? `${roundedPromoPrice.toLocaleString('vi-VN')} đ`
-              : originalPriceFormatted;
-
-            const discountText =
-              row.discount_type === 'percent'
-                ? `-${row.discount_value}%`
-                : `-${Number(row.discount_value || 0).toLocaleString('vi-VN')}đ`;
-
-            return {
-              id: String(row.id),
-              handle: String(row.handle || row.id),
-              title: String(row.title || row.featured_image_alt || 'Sản phẩm'),
-              altText: String(row.featured_image_alt || ''),
-              originalPrice: originalPriceFormatted,
-              promoPrice: promoPriceFormatted,
-              hasPromo,
-              discount: discountText,
-              imageUrl: String(row.featured_image_url || row.image_url || ''),
-            };
-          });
-
-        if (isMounted) {
-          setAllProducts(mapped);
-        }
-      } catch (err) {
-        console.error('Lỗi tải danh sách sản phẩm:', err);
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadCatalog();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const filteredProducts = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return allProducts;
-    return allProducts.filter(
-      (p) =>
-        p.title.toLowerCase().includes(q) ||
-        p.altText.toLowerCase().includes(q) ||
-        p.id.toLowerCase().includes(q)
-    );
-  }, [allProducts, searchTerm]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm]);
-
-  const totalPages = Math.ceil(filteredProducts.length / pageSize) || 1;
-  const safePage = Math.min(Math.max(1, currentPage), totalPages);
-  const startIndex = (safePage - 1) * pageSize;
-  const currentProducts = filteredProducts.slice(startIndex, startIndex + pageSize);
-  const paginationPages = getPaginationNumbers(safePage, totalPages);
+  const clearFilterUrl = sort ? `/search?sort=${encodeURIComponent(sort)}` : '/search';
+  const paginationPages = getPaginationNumbers(currentPage, totalPages);
 
   return (
     <section className="pt-4 pb-10 sm:pt-6 sm:pb-12">
-      {/* Thanh tìm kiếm dài hết 1 hàng (ngang bằng lưới 4 sản phẩm) */}
+
+      {/* Thanh tìm kiếm đồng bộ URL (?q=...) */}
       <div className="mb-4 sm:mb-6 w-full">
-        <div className="flex items-center gap-2 w-full">
+        <form action="/search" method="GET" className="flex items-center gap-2 w-full">
+          {sort && <input type="hidden" name="sort" value={sort} />}
           <div className="relative flex-1">
             <input
               type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Gõ tên sản phẩm để lọc ngay (ví dụ: sục, crocs, snoopy...)"
-              className="w-full rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 pl-3.5 pr-9 py-2 text-xs sm:text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition"
+              name="q"
+              defaultValue={q || ''}
+              placeholder="Gõ tên sản phẩm để tìm (ví dụ: sục, crocs, snoopy...)"
+              className="w-full rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 pl-3.5 pr-4 py-2 text-xs sm:text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition"
             />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                title="Xóa từ khóa"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition"
-              >
-                ✕
-              </button>
-            )}
           </div>
-
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => setSearchTerm('')}
-              className="rounded-lg bg-blue-600 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-blue-700 transition whitespace-nowrap shadow-sm"
+          <button
+            type="submit"
+            className="rounded-lg bg-blue-600 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-blue-700 transition whitespace-nowrap shadow-sm"
+          >
+            Tìm kiếm
+          </button>
+          {q?.trim() && (
+            <Link
+              href={clearFilterUrl}
+              className="rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition whitespace-nowrap"
             >
               Xóa lọc
-            </button>
+            </Link>
           )}
-        </div>
+        </form>
 
-        {searchTerm.trim() && !loading && (
+        {q?.trim() && (
           <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
             Tìm thấy{' '}
             <span className="font-semibold text-neutral-800 dark:text-neutral-200">
-              {filteredProducts.length}
+              {totalProducts}
             </span>{' '}
             sản phẩm cho từ khóa{' '}
-            <span className="font-semibold text-blue-600">&ldquo;{searchTerm.trim()}&rdquo;</span>
+            <span className="font-semibold text-blue-600">&ldquo;{q.trim()}&rdquo;</span>
           </p>
         )}
       </div>
 
-      {loading ? (
-        <p className="py-12 text-center text-neutral-400 text-sm">Đang tải sản phẩm...</p>
-      ) : currentProducts.length === 0 ? (
-        <div className="py-12 text-center">
-          <p className="text-neutral-400 text-sm">
-            {searchTerm.trim()
-              ? `Không tìm thấy sản phẩm nào khớp với "${searchTerm.trim()}".`
-              : 'Không tìm thấy sản phẩm nào.'}
+      {products.length === 0 ? (
+        <div className="py-10 text-center">
+          <p className="text-neutral-400">
+            {q?.trim()
+              ? `Không tìm thấy sản phẩm nào khớp với "${q.trim()}".`
+              : 'Không tìm thấy sản phẩm nào trong danh mục này.'}
           </p>
-          {searchTerm.trim() && (
-            <button
-              type="button"
-              onClick={() => setSearchTerm('')}
+          {q?.trim() && (
+            <Link
+              href={clearFilterUrl}
               className="mt-3 inline-block rounded-lg border border-neutral-300 dark:border-neutral-700 px-3.5 py-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition"
             >
               Xem tất cả sản phẩm
-            </button>
+            </Link>
           )}
         </div>
       ) : (
         <>
           <Grid className="grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-            {currentProducts.map((product) => (
+            {products.map((product) => (
               <Link
                 key={product.id}
                 href={`/product/${product.handle}`}
@@ -273,17 +360,16 @@ export default function SearchPage() {
           </Grid>
 
           {totalPages > 1 && (
-            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 mt-8 sm:mt-10">
-              {safePage > 1 ? (
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(safePage - 1)}
-                  className="px-2 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 whitespace-nowrap transition"
+            <div className="flex flex-wrap items-center justify-center gap-1.5 mt-8 sm:mt-10">
+              {currentPage > 1 ? (
+                <Link
+                  href={createPageUrl(currentPage - 1)}
+                  className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
                 >
                   ← Trang trước
-                </button>
+                </Link>
               ) : (
-                <span className="px-2 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 whitespace-nowrap cursor-not-allowed">
+                <span className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 cursor-not-allowed">
                   ← Trang trước
                 </span>
               )}
@@ -291,39 +377,37 @@ export default function SearchPage() {
               {paginationPages.map((page, index) => {
                 if (page === '...') {
                   return (
-                    <span key={`dots-${index}`} className="px-1 sm:px-2 py-1.5 text-xs text-neutral-400">
+                    <span key={`dots-${index}`} className="px-2 py-2 text-xs text-neutral-400">
                       ...
                     </span>
                   );
                 }
 
-                const isCurrent = page === safePage;
+                const isCurrent = page === currentPage;
                 return (
-                  <button
-                    type="button"
+                  <Link
                     key={page}
-                    onClick={() => setCurrentPage(Number(page))}
-                    className={`min-w-[28px] h-[30px] sm:min-w-[36px] sm:h-[36px] px-1 flex items-center justify-center rounded-lg border text-xs font-semibold transition ${
+                    href={createPageUrl(Number(page))}
+                    className={`min-w-[34px] h-[34px] sm:min-w-[36px] sm:h-[36px] flex items-center justify-center rounded-lg border text-xs font-semibold transition ${
                       isCurrent
                         ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
                         : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200'
                     }`}
                   >
                     {page}
-                  </button>
+                  </Link>
                 );
               })}
 
-              {safePage < totalPages ? (
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(safePage + 1)}
-                  className="px-2 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 whitespace-nowrap transition"
+              {currentPage < totalPages ? (
+                <Link
+                  href={createPageUrl(currentPage + 1)}
+                  className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
                 >
                   Trang sau →
-                </button>
+                </Link>
               ) : (
-                <span className="px-2 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 whitespace-nowrap cursor-not-allowed">
+                <span className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 cursor-not-allowed">
                   Trang sau →
                 </span>
               )}

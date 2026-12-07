@@ -202,7 +202,7 @@ export default function MusicPage() {
   return (
     <div className="container mx-auto px-3 py-2 min-h-[80vh] flex flex-col items-center justify-start">
 
-      <div className="w-full max-w-xl h-[495px] sm:h-[630px] bg-neutral-900 border border-neutral-800 rounded-3xl p-3 sm:p-7 shadow-2xl flex flex-col items-center relative overflow-hidden transition-all duration-300">
+      <div className="w-full max-w-xl h-[485px] sm:h-[630px] bg-neutral-900 border border-neutral-800 rounded-3xl p-3 sm:p-7 shadow-2xl flex flex-col items-center relative overflow-hidden transition-all duration-300">
 
         {/* BACKGROUND RIÊNG THEO BÀI HÁT ĐANG CHỌN */}
         {currentTrack && (

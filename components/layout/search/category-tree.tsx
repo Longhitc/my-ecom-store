@@ -28,8 +28,18 @@ function normalizePath(p?: string): string {
 
 function buildCategoryTree(rows: RawStoreMenu[]): ChildNode[] {
   const activeRows = rows
-    .filter((item) => item.is_active === undefined || item.is_active === null || Number(item.is_active) === 1 || item.is_active === true)
-    .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id) - Number(b.id));
+    .filter(
+      (item) =>
+        item.is_active === undefined ||
+        item.is_active === null ||
+        Number(item.is_active) === 1 ||
+        item.is_active === true
+    )
+    .sort(
+      (a, b) =>
+        Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) ||
+        Number(a.id) - Number(b.id)
+    );
 
   const nodeMap = new Map<string, ChildNode>();
   for (const row of activeRows) {
@@ -46,7 +56,13 @@ function buildCategoryTree(rows: RawStoreMenu[]): ChildNode[] {
     const currentNode = nodeMap.get(String(row.id));
     if (!currentNode) continue;
 
-    const parentKey = row.parent_id === null || row.parent_id === undefined || row.parent_id === '' ? null : String(row.parent_id);
+    const parentKey =
+      row.parent_id === null ||
+      row.parent_id === undefined ||
+      row.parent_id === ''
+        ? null
+        : String(row.parent_id);
+
     if (parentKey && nodeMap.has(parentKey)) {
       nodeMap.get(parentKey)!.children!.push(currentNode);
     } else {
@@ -69,7 +85,11 @@ export default function CategoryTree() {
     fetch('/api/admin/store-menus')
       .then((res) => res.json())
       .then((data) => {
-        const list = Array.isArray(data?.data) ? data.data : Array.isArray(data?.menus) ? data.menus : [];
+        const list = Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data?.menus)
+            ? data.menus
+            : [];
         setRawMenus(list);
       })
       .catch((err) => console.error('Lỗi tải cây danh mục:', err));
@@ -77,18 +97,40 @@ export default function CategoryTree() {
 
   const categories = useMemo(() => buildCategoryTree(rawMenus), [rawMenus]);
 
-  // 1. TRƯỜNG HỢP Ở TRANG SEARCH TỔNG (/search)
   if (currentPath === '/search') {
+    const homeMenu = categories.find((cat) => normalizePath(cat.path) === '/search');
+    const homeTitle = homeMenu?.title || 'Trang Chủ';
+
     return (
-      <div className="order-first w-full flex-none md:w-[80px] border-b border-neutral-200 dark:border-neutral-800 pb-2">
-        <h3 className="text-xs font-semibold tracking-wider uppercase text-neutral-900 dark:text-neutral-400 whitespace-nowrap text-center">
-          Tất cả sản phẩm
-        </h3>
+      <div className="order-first w-full flex-none md:w-[200px]">
+        <div className="w-full rounded-xl border border-neutral-800 bg-neutral-900/60 p-2.5">
+          <h3 className="mb-1.5 sm:mb-3 text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-neutral-400">
+            Danh mục đang xem
+          </h3>
+          <div className="space-y-2 text-sm">
+            <Link
+              href="/search"
+              className="block text-base font-bold text-amber-400 transition-colors"
+            >
+              {homeTitle}
+            </Link>
+
+            <ul className="ml-2 space-y-1.5 border-l-2 border-neutral-700/80 pl-3 pt-2">
+              <li>
+                <Link
+                  href="/search"
+                  className="block text-xs font-medium text-neutral-300 hover:text-amber-200 transition-colors"
+                >
+                  • Tất cả sản phẩm
+                </Link>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
     );
   }
 
-  // 2. TRƯỜNG HỢP VÀO DANH MỤC CỤ THỂ
   const activeCategory = categories.find((cat) => {
     if (normalizePath(cat.path) === currentPath) return true;
     return cat.children?.some((sub) => normalizePath(sub.path) === currentPath);
@@ -96,38 +138,40 @@ export default function CategoryTree() {
 
   if (!activeCategory) return null;
 
-  const activeSubChild = activeCategory.children?.find((sub) => normalizePath(sub.path) === currentPath);
+  const activeSubChild = activeCategory.children?.find(
+    (sub) => normalizePath(sub.path) === currentPath
+  );
 
   return (
     <div className="order-first w-full flex-none md:w-[200px]">
-      <div className="w-full rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
-        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
+      <div className="w-full rounded-xl border border-neutral-800 bg-neutral-900/60 p-2.5">
+        <h3 className="mb-1.5 sm:mb-3 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
           Danh mục đang xem
         </h3>
         <div className="space-y-2 text-sm">
-          {/* Danh mục chính */}
           <Link
             href={activeCategory.path}
             className={`block text-base font-bold transition-colors ${
               normalizePath(activeCategory.path) === currentPath && !activeSubChild
-                ? 'text-blue-500'
-                : 'text-white hover:text-blue-400'
+                ? 'text-amber-400'
+                : 'text-white hover:text-amber-300'
             }`}
           >
             {activeCategory.title}
           </Link>
 
-          {/* Các danh mục con bên trong (nếu có) */}
           {activeCategory.children && (
-            <ul className="ml-2 space-y-1.5 border-l-2 border-neutral-800 pl-3 pt-2">
+            <ul className="ml-2 space-y-1.5 border-l-2 border-neutral-700/80 pl-3 pt-2">
               {activeCategory.children.map((sub) => {
                 const isSubActive = normalizePath(sub.path) === currentPath;
                 return (
                   <li key={sub.id}>
                     <Link
                       href={sub.path}
-                      className={`block text-xs font-medium transition-colors ${
-                        isSubActive ? 'text-blue-400 font-bold' : 'text-neutral-400 hover:text-neutral-200'
+                      className={`block text-xs transition-colors ${
+                        isSubActive
+                          ? 'text-amber-300 font-bold'
+                          : 'font-medium text-neutral-300 hover:text-white'
                       }`}
                     >
                       • {sub.title}
