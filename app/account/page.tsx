@@ -25,7 +25,7 @@ function AccountContent() {
 
   const [customer, setCustomer] = useState<{ id: string; name: string; email: string; phone?: string } | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
-  
+
   // Khởi tạo activeTab trực tiếp từ URL (?tab=orders)
   const [activeTab, setActiveTab] = useState<'info' | 'address' | 'orders'>(tabFromUrl || 'info');
   const [loading, setLoading] = useState(true);
@@ -57,7 +57,7 @@ function AccountContent() {
   useEffect(() => {
     if (activeTab === 'orders' && customer?.id) {
       setLoadingOrders(true);
-      fetch(`/api/orders?customerId=${customer.id}`)
+      fetch('/api/customer/orders')
         .then((res) => res.json())
         .then((data) => {
           if (data.orders) {
@@ -112,12 +112,12 @@ function AccountContent() {
       <h1 className="text-xl sm:text-2xl font-bold mb-4 sm:mb-6 md:hidden">Tài khoản cá nhân</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 md:gap-8">
-        
+
         {/* THANH MENU NAV */}
         <aside className="md:col-span-1 md:border-r border-neutral-200 dark:border-neutral-800 md:pr-6">
           <h2 className="hidden md:block text-xl font-bold mb-4">Tài khoản cá nhân</h2>
           <hr className="hidden md:block mb-4 border-neutral-200 dark:border-neutral-800" />
-          
+
           <nav className="flex md:flex-col overflow-x-auto no-scrollbar gap-2 md:space-y-3 text-xs sm:text-sm border-b md:border-b-0 border-neutral-200 dark:border-neutral-800 pb-2 md:pb-0">
             <button
               onClick={() => {
@@ -125,8 +125,8 @@ function AccountContent() {
                 router.push('/account?tab=info');
               }}
               className={`flex items-center space-x-2 shrink-0 px-3 py-2 md:p-0 rounded-lg md:rounded-none md:w-full text-left transition-colors ${
-                activeTab === 'info' 
-                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-500 font-semibold md:bg-transparent md:dark:bg-transparent' 
+                activeTab === 'info'
+                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-500 font-semibold md:bg-transparent md:dark:bg-transparent'
                   : 'text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white'
               }`}
             >
@@ -140,8 +140,8 @@ function AccountContent() {
                 router.push('/account?tab=address');
               }}
               className={`flex items-center space-x-2 shrink-0 px-3 py-2 md:p-0 rounded-lg md:rounded-none md:w-full text-left transition-colors ${
-                activeTab === 'address' 
-                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-500 font-semibold md:bg-transparent md:dark:bg-transparent' 
+                activeTab === 'address'
+                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-500 font-semibold md:bg-transparent md:dark:bg-transparent'
                   : 'text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white'
               }`}
             >
@@ -155,8 +155,8 @@ function AccountContent() {
                 router.push('/account?tab=orders');
               }}
               className={`flex items-center space-x-2 shrink-0 px-3 py-2 md:p-0 rounded-lg md:rounded-none md:w-full text-left transition-colors ${
-                activeTab === 'orders' 
-                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-500 font-semibold md:bg-transparent md:dark:bg-transparent' 
+                activeTab === 'orders'
+                  ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-500 font-semibold md:bg-transparent md:dark:bg-transparent'
                   : 'text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white'
               }`}
             >
@@ -176,15 +176,15 @@ function AccountContent() {
               </h1>
               <div className="space-y-3 text-xs sm:text-sm">
                 <p className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-                  <strong className="text-neutral-500 dark:text-neutral-400 sm:w-28">Họ và tên:</strong> 
+                  <strong className="text-neutral-500 dark:text-neutral-400 sm:w-28">Họ và tên:</strong>
                   <span className="font-medium text-black dark:text-white">{customer?.name || 'Chưa cập nhật'}</span>
                 </p>
                 <p className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-                  <strong className="text-neutral-500 dark:text-neutral-400 sm:w-28">Email:</strong> 
+                  <strong className="text-neutral-500 dark:text-neutral-400 sm:w-28">Email:</strong>
                   <span className="font-medium text-black dark:text-white">{customer?.email}</span>
                 </p>
                 <p className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-                  <strong className="text-neutral-500 dark:text-neutral-400 sm:w-28">Số điện thoại:</strong> 
+                  <strong className="text-neutral-500 dark:text-neutral-400 sm:w-28">Số điện thoại:</strong>
                   <span className="font-medium text-black dark:text-white">{customer?.phone || 'Chưa cập nhật'}</span>
                 </p>
               </div>
