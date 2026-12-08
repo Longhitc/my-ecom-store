@@ -17,10 +17,19 @@ const slides: SlideItem[] = [
   {
     title: 'Hướng dẫn đăng ký tài khoản.',
     subtitle: 'Tạo tài khoản nhanh chóng để theo dõi đơn hàng và cài đặt ứng dụng.',
-    badgeText: 'Hỗ trợ khách hàng',
+    badgeText: '📝 Hỗ trợ khách hàng',
     bgGradient: 'from-[#fde4cf] via-[#fff1e4] to-neutral-100 dark:to-neutral-800',
     image: 'https://res.cloudinary.com/r9iziwqa/image/upload/v1795839580/LogoRegister.png',
     link: '/guides',
+    isGuideCard: true,
+  },
+  {
+    title: 'Hướng dẫn đặt hàng',
+    subtitle: 'Đặt hàng online nhanh chóng, giao tận nơi toàn quốc.',
+    badgeText: '🛒 Hỗ trợ đặt hàng',
+    bgGradient: 'from-[#fbe3c5] via-[#fdf0df] to-neutral-100 dark:to-neutral-800',
+    image: 'https://res.cloudinary.com/dpsejpp2/image/upload/v1786934614/Hinh_Shop_2.png',
+    link: '/guides/order',
     isGuideCard: true,
   },
   {
@@ -30,14 +39,6 @@ const slides: SlideItem[] = [
     bgGradient: 'from-[#f7d8cc] via-[#f5e1d8] to-neutral-100 dark:to-neutral-800',
     image: 'https://res.cloudinary.com/dpsejpp2/image/upload/v1786934595/H%C3%ACnh_N%E1%BB%81n_Shop_1.jpg',
     link: '/music',
-  },
-  {
-    title: 'Bộ Sưu Tập Mới Nhất 2026',
-    subtitle: 'Đặt hàng online nhanh chóng, giao tận nơi toàn quốc.',
-    badgeText: '🔥 Mới về',
-    bgGradient: 'from-[#fbe3c5] via-[#fdf0df] to-neutral-100 dark:to-neutral-800',
-    image: 'https://res.cloudinary.com/dpsejpp2/image/upload/v1786934614/Hinh_Shop_2.png',
-    link: '/search',
   },
 ];
 
