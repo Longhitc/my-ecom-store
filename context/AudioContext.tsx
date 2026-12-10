@@ -1,14 +1,22 @@
 'use client';
 
-import { usePathname } from 'next/navigation'; // Thêm import usePathname
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
-interface Track {
+export interface Track {
   id: string;
   title: string;
   artist: string;
   audio_url: string;
-  album_title: string;
+  album_title?: string;
   cover_image?: string;
   album_id?: string;
   track_order: number;
@@ -29,10 +37,27 @@ interface AudioContextType {
   seekTo: (time: number) => void;
 }
 
+const DEFAULT_COVER =
+  'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=512&auto=format&fit=crop';
+
 const AudioContext = createContext<AudioContextType | null>(null);
 
+function getAlbumKey(track: Track): string {
+  return String(track.album_id || track.album_title || 'Tuyển tập');
+}
+
+function compareTracksInAlbum(a: Track, b: Track): number {
+  const orderA =
+    typeof a.track_order === 'number' && !Number.isNaN(a.track_order) ? a.track_order : 0;
+  const orderB =
+    typeof b.track_order === 'number' && !Number.isNaN(b.track_order) ? b.track_order : 0;
+  if (orderA !== orderB) return orderA - orderB;
+  return String(a.id).localeCompare(String(b.id));
+}
+
 export function AudioProvider({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname(); // Lấy đường dẫn hiện tại
+  const pathname = usePathname();
+  const isAdminMusicPage = pathname === '/admin/music';
 
   const [tracks, setTracks] = useState<Track[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -42,43 +67,186 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
   const [duration, setDuration] = useState(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const tracksRef = useRef<Track[]>([]);
+  const currentIndexRef = useRef(0);
+  const isPlayingRef = useRef(false);
+  const isAdminMusicPageRef = useRef(isAdminMusicPage);
 
-  // TỰ ĐỘNG DỪNG VÀ TẮT NHẠC KHI VÀO TRANG /admin/music
+  tracksRef.current = tracks;
+  currentIndexRef.current = currentIndex;
+  isPlayingRef.current = isPlaying;
+  isAdminMusicPageRef.current = isAdminMusicPage;
+
+  // Xây dựng cấu trúc album -> danh sách bài đã sắp xếp theo track_order
+  const { albumGroups, trackToAlbumPos } = useMemo(() => {
+    const groupMap = new Map<string, Track[]>();
+    const groupOrder: string[] = [];
+
+    for (const track of tracks) {
+      const key = getAlbumKey(track);
+      if (!groupMap.has(key)) {
+        groupMap.set(key, []);
+        groupOrder.push(key);
+      }
+      groupMap.get(key)!.push(track);
+    }
+
+    const groups: Track[][] = groupOrder.map((key) =>
+      [...groupMap.get(key)!].sort(compareTracksInAlbum)
+    );
+
+    const posMap = new Map<string, { albumIdx: number; trackIdx: number }>();
+    groups.forEach((albumList, albumIdx) => {
+      albumList.forEach((t, trackIdx) => {
+        posMap.set(String(t.id), { albumIdx, trackIdx });
+      });
+    });
+
+    return { albumGroups: groups, trackToAlbumPos: posMap };
+  }, [tracks]);
+
+  const albumGroupsRef = useRef(albumGroups);
+  const trackToAlbumPosRef = useRef(trackToAlbumPos);
+  albumGroupsRef.current = albumGroups;
+  trackToAlbumPosRef.current = trackToAlbumPos;
+
+  // Tìm index kế tiếp/trước đó: ưu tiên trong cùng album, hết album thì nhảy album kế/trước
+  const resolveAdjacentTrackIndex = useCallback((direction: 1 | -1): number => {
+    const allTracks = tracksRef.current;
+    if (allTracks.length === 0) return 0;
+
+    const current = allTracks[currentIndexRef.current];
+    const groups = albumGroupsRef.current;
+    const pos = current ? trackToAlbumPosRef.current.get(String(current.id)) : undefined;
+
+    if (pos && groups.length > 0) {
+      const currentAlbum = groups[pos.albumIdx];
+      const nextTrackIdx = pos.trackIdx + direction;
+
+      let targetTrack: Track | undefined;
+
+      if (currentAlbum && nextTrackIdx >= 0 && nextTrackIdx < currentAlbum.length) {
+        // Còn bài trong album hiện tại -> phát tiếp theo đúng thứ tự album
+        targetTrack = currentAlbum[nextTrackIdx];
+      } else {
+        // Đã hết album hiện tại -> sang album kế tiếp (hoặc album trước khi bấm Prev)
+        const nextAlbumIdx = (pos.albumIdx + direction + groups.length) % groups.length;
+        const nextAlbum = groups[nextAlbumIdx];
+        if (nextAlbum && nextAlbum.length > 0) {
+          targetTrack = direction === 1 ? nextAlbum[0] : nextAlbum[nextAlbum.length - 1];
+        }
+      }
+
+      if (targetTrack) {
+        const foundGlobalIdx = allTracks.findIndex(
+          (t) => String(t.id) === String(targetTrack!.id)
+        );
+        if (foundGlobalIdx !== -1) return foundGlobalIdx;
+      }
+    }
+
+    return (currentIndexRef.current + direction + allTracks.length) % allTracks.length;
+  }, []);
+
+  // Tự động dừng và tắt nhạc khi vào trang /admin/music
   useEffect(() => {
-    if (pathname === '/admin/music') {
+    if (isAdminMusicPage) {
       if (audioRef.current) {
         audioRef.current.pause();
       }
       setIsPlaying(false);
     }
-  }, [pathname]);
+  }, [isAdminMusicPage]);
 
+  // Fetch danh sách nhạc 1 lần khi mount
   useEffect(() => {
+    let active = true;
     fetch('/api/music')
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && data.data.length > 0) {
+        if (!active) return;
+        if (data?.success && Array.isArray(data.data) && data.data.length > 0) {
           setTracks(data.data);
         }
       })
       .catch((err) => console.error('Lỗi fetch music context:', err));
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const currentTrack = tracks[currentIndex] || null;
+  const currentAudioUrl = currentTrack?.audio_url || '';
 
-  // Cập nhật Media Session API để Android Auto trên ô tô hiển thị chuẩn Spotify
+  const handleNext = useCallback(() => {
+    if (isAdminMusicPageRef.current || tracksRef.current.length === 0) return;
+    const nextIdx = resolveAdjacentTrackIndex(1);
+    setHasStarted(true);
+    setCurrentIndex(nextIdx);
+    setIsPlaying(true);
+  }, [resolveAdjacentTrackIndex]);
+
+  const handlePrev = useCallback(() => {
+    if (isAdminMusicPageRef.current || tracksRef.current.length === 0) return;
+    const prevIdx = resolveAdjacentTrackIndex(-1);
+    setHasStarted(true);
+    setCurrentIndex(prevIdx);
+    setIsPlaying(true);
+  }, [resolveAdjacentTrackIndex]);
+
+  const playTrack = useCallback((index: number) => {
+    if (isAdminMusicPageRef.current) return;
+    if (index < 0 || index >= tracksRef.current.length) return;
+    setCurrentIndex(index);
+    setIsPlaying(true);
+    setHasStarted(true);
+  }, []);
+
+  const togglePlay = useCallback(() => {
+    if (isAdminMusicPageRef.current) return;
+    const audio = audioRef.current;
+    const track = tracksRef.current[currentIndexRef.current];
+    if (!audio || !track?.audio_url) return;
+
+    if (!hasStarted) setHasStarted(true);
+
+    if (isPlayingRef.current) {
+      audio.pause();
+      setIsPlaying(false);
+    } else {
+      audio
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch((err) => {
+          console.error('Lỗi play audio:', err);
+          setIsPlaying(false);
+        });
+    }
+  }, [hasStarted]);
+
+  const seekTo = useCallback((time: number) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const safeTime = Math.max(0, Number.isFinite(time) ? time : 0);
+    audio.currentTime = safeTime;
+    setCurrentTime(safeTime);
+  }, []);
+
+  // Cập nhật Media Session API
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 
     if (currentTrack) {
-      const artworkUrl = currentTrack.cover_image && currentTrack.cover_image.startsWith('http')
-        ? currentTrack.cover_image
-        : 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=512&auto=format&fit=crop';
+      const artworkUrl =
+        currentTrack.cover_image && currentTrack.cover_image.startsWith('http')
+          ? currentTrack.cover_image
+          : DEFAULT_COVER;
 
       navigator.mediaSession.metadata = new MediaMetadata({
         title: currentTrack.title,
         artist: currentTrack.artist,
-        album: currentTrack.album_title,
+        album: currentTrack.album_title || 'Tuyển tập',
         artwork: [
           { src: artworkUrl, sizes: '96x96', type: 'image/jpeg' },
           { src: artworkUrl, sizes: '128x128', type: 'image/jpeg' },
@@ -90,12 +258,17 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     }
 
     navigator.mediaSession.setActionHandler('play', () => {
-      // Chặn play ngầm nếu đang ở trang admin music
-      if (window.location.pathname === '/admin/music') return;
-      if (audioRef.current && currentTrack?.audio_url) {
-        audioRef.current.play().catch((err) => console.error('Lỗi play mediaSession:', err));
-        setIsPlaying(true);
-        setHasStarted(true);
+      if (isAdminMusicPageRef.current) return;
+      const audio = audioRef.current;
+      const track = tracksRef.current[currentIndexRef.current];
+      if (audio && track?.audio_url) {
+        audio
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+            setHasStarted(true);
+          })
+          .catch((err) => console.error('Lỗi play mediaSession:', err));
       }
     });
 
@@ -106,101 +279,128 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    navigator.mediaSession.setActionHandler('previoustrack', () => {
-      if (window.location.pathname === '/admin/music') return;
-      setHasStarted(true);
-      setCurrentIndex((prev) => (prev - 1 + tracks.length) % tracks.length);
-      setIsPlaying(true);
-    });
+    navigator.mediaSession.setActionHandler('previoustrack', handlePrev);
+    navigator.mediaSession.setActionHandler('nexttrack', handleNext);
+  }, [currentTrack, handleNext, handlePrev]);
 
-    navigator.mediaSession.setActionHandler('nexttrack', () => {
-      if (window.location.pathname === '/admin/music') return;
-      setHasStarted(true);
-      setCurrentIndex((prev) => (prev + 1) % tracks.length);
-      setIsPlaying(true);
-    });
-  }, [currentTrack, tracks.length]);
-
+  // 1. Chỉ tạo lại HTMLAudioElement khi đổi nguồn nhạc (currentAudioUrl)
   useEffect(() => {
-    if (!currentTrack || !currentTrack.audio_url) return;
-
-    if (audioRef.current) {
-      audioRef.current.pause();
+    if (!currentAudioUrl || isAdminMusicPage) {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = '';
+        audioRef.current = null;
+      }
+      setCurrentTime(0);
+      setDuration(0);
+      return;
     }
 
-    // Nếu đang đứng ở trang admin music thì tuyệt đối không khởi tạo/phát audio ngầm
-    if (window.location.pathname === '/admin/music') return;
-
-    const audio = new Audio(currentTrack.audio_url);
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = currentAudioUrl;
     audioRef.current = audio;
 
-    audio.onloadedmetadata = () => setDuration(audio.duration);
-    audio.ontimeupdate = () => setCurrentTime(audio.currentTime);
-    audio.onended = () => {
-      setCurrentIndex((prev) => (prev + 1) % tracks.length);
-      setIsPlaying(true);
+    setCurrentTime(0);
+    setDuration(0);
+
+    const onLoadedMetadata = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setDuration(audio.duration);
+      }
     };
 
-    if (isPlaying) {
-      audio.play().catch((err) => console.error('Lỗi play audio:', err));
+    const onTimeUpdate = () => {
+      setCurrentTime(audio.currentTime || 0);
+    };
+
+    const onEnded = () => {
+      handleNext();
+    };
+
+    const onError = () => {
+      console.error('Lỗi tải/phát file audio:', currentAudioUrl);
+      if (isPlayingRef.current && tracksRef.current.length > 1) {
+        handleNext();
+      } else {
+        setIsPlaying(false);
+      }
+    };
+
+    audio.addEventListener('loadedmetadata', onLoadedMetadata);
+    audio.addEventListener('timeupdate', onTimeUpdate);
+    audio.addEventListener('ended', onEnded);
+    audio.addEventListener('error', onError);
+
+    if (isPlayingRef.current) {
+      audio.play().catch((err) => {
+        console.error('Lỗi tự động phát bài kế tiếp:', err);
+        setIsPlaying(false);
+      });
     }
 
     return () => {
+      audio.removeEventListener('loadedmetadata', onLoadedMetadata);
+      audio.removeEventListener('timeupdate', onTimeUpdate);
+      audio.removeEventListener('ended', onEnded);
+      audio.removeEventListener('error', onError);
       audio.pause();
-      audioRef.current = null;
+      audio.src = '';
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+      }
     };
-  }, [currentIndex, tracks, isPlaying]);
+  }, [currentAudioUrl, isAdminMusicPage, handleNext]);
 
-  const playTrack = (index: number) => {
-    if (pathname === '/admin/music') return;
-    setCurrentIndex(index);
-    setIsPlaying(true);
-    setHasStarted(true);
-  };
-
-  const togglePlay = () => {
-    if (pathname === '/admin/music') return;
-    if (!audioRef.current || !currentTrack?.audio_url) return;
-    if (!hasStarted) setHasStarted(true);
+  // 2. Đồng bộ play / pause tách biệt khi isPlaying thay đổi trên cùng 1 bài
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !currentAudioUrl || isAdminMusicPage) return;
 
     if (isPlaying) {
-      audioRef.current.pause();
-      setIsPlaying(false);
-    } else {
-      audioRef.current.play().catch((err) => console.error('Lỗi play audio:', err));
-      setIsPlaying(true);
+      if (audio.paused) {
+        audio.play().catch((err) => {
+          console.error('Lỗi play khi đổi trạng thái:', err);
+          setIsPlaying(false);
+        });
+      }
+    } else if (!audio.paused) {
+      audio.pause();
     }
-  };
+  }, [isPlaying, currentAudioUrl, isAdminMusicPage]);
 
-  const handleNext = () => {
-    if (pathname === '/admin/music') return;
-    if (!hasStarted) setHasStarted(true);
-    setCurrentIndex((prev) => (prev + 1) % tracks.length);
-    setIsPlaying(true);
-  };
-
-  const handlePrev = () => {
-    if (pathname === '/admin/music') return;
-    if (!hasStarted) setHasStarted(true);
-    setCurrentIndex((prev) => (prev - 1 + tracks.length) % tracks.length);
-    setIsPlaying(true);
-  };
-
-  const seekTo = (time: number) => {
-    if (audioRef.current) {
-      audioRef.current.currentTime = time;
-      setCurrentTime(time);
-    }
-  };
-
-  return (
-    <AudioContext.Provider value={{
-      tracks, currentIndex, currentTrack, isPlaying, hasStarted,
-      currentTime, duration, playTrack, togglePlay, handleNext, handlePrev, seekTo
-    }}>
-      {children}
-    </AudioContext.Provider>
+  const value = useMemo(
+    () => ({
+      tracks,
+      currentIndex,
+      currentTrack,
+      isPlaying,
+      hasStarted,
+      currentTime,
+      duration,
+      playTrack,
+      togglePlay,
+      handleNext,
+      handlePrev,
+      seekTo,
+    }),
+    [
+      tracks,
+      currentIndex,
+      currentTrack,
+      isPlaying,
+      hasStarted,
+      currentTime,
+      duration,
+      playTrack,
+      togglePlay,
+      handleNext,
+      handlePrev,
+      seekTo,
+    ]
   );
+
+  return <AudioContext.Provider value={value}>{children}</AudioContext.Provider>;
 }
 
 export const useAudio = () => {
