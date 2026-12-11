@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 // Link ảnh minh họa từng bước:
 const STEP_01_IMAGE_URL = 'https://res.cloudinary.com/dpsejpp2/image/upload/v1796958190/GuideOrder1.png';
 const STEP_02_IMAGE_URL = 'https://res.cloudinary.com/dpsejpp2/image/upload/v1796960195/Gemini_Generated_Image_3calal3calal3cal.png';
-const STEP_03_IMAGE_URL = 'https://res.cloudinary.com/dpsejpp2/image/upload/v1796960195/Gemini_Generated_Image_3calal3calal3cal.png';
+const STEP_03_IMAGE_URL = 'https://res.cloudinary.com/dpsejpp2/image/upload/v1796960644/Gemini_Generated_Image_pflugtpflugtpflu.png';
 const STEP_04_IMAGE_URL = 'https://res.cloudinary.com/dpsejpp2/image/upload/v1796961186/Gemini_Generated_Image_a93buga93buga93b.png';
 
 interface StepItem {
