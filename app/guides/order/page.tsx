@@ -7,12 +7,32 @@ export const metadata: Metadata = {
     'Hướng dẫn chi tiết từng bước chọn sản phẩm, áp dụng khuyến mãi, điền địa chỉ và hoàn tất đơn hàng nhanh chóng, dễ hiểu cho khách hàng mới.',
 };
 
-const STEPS = [
+// Link ảnh minh họa từng bước:
+const STEP_01_IMAGE_URL = 'https://res.cloudinary.com/dpsejpp2/image/upload/v1796958190/GuideOrder1.png';
+const STEP_02_IMAGE_URL = 'https://res.cloudinary.com/dpsejpp2/image/upload/v1796960195/Gemini_Generated_Image_3calal3calal3cal.png';
+const STEP_03_IMAGE_URL = 'https://res.cloudinary.com/dpsejpp2/image/upload/v1796960195/Gemini_Generated_Image_3calal3calal3cal.png';
+const STEP_04_IMAGE_URL = 'https://res.cloudinary.com/dpsejpp2/image/upload/v1796961186/Gemini_Generated_Image_a93buga93buga93b.png';
+
+interface StepItem {
+  number: string;
+  title: string;
+  description: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  afterImageDescription?: string;
+  tip: string;
+}
+
+const STEPS: StepItem[] = [
   {
     number: '01',
     title: 'Tìm và chọn sản phẩm',
     description:
-      'Vào mục Trang Chủ hoặc Tìm Kiếm để xem sản phẩm theo danh mục hoặc gõ tên sản phẩm cần mua. Bấm vào sản phẩm để xem chi tiết mô tả, hình ảnh và giá bán.',
+      'Vào mục Trang Chủ hoặc Tìm Kiếm để xem sản phẩm theo danh mục hoặc gõ tên sản phẩm cần mua.',
+    imageUrl: STEP_01_IMAGE_URL,
+    imageAlt: 'Minh họa tìm kiếm sản phẩm theo danh mục hoặc gõ tên sản phẩm cần mua',
+    afterImageDescription:
+      'Bấm vào sản phẩm để xem chi tiết mô tả, hình ảnh và giá bán.',
     tip: 'Dùng thanh tìm kiếm hoặc cây danh mục để lọc nhanh sản phẩm mong muốn mà không cần cuộn lâu.',
   },
   {
@@ -20,6 +40,8 @@ const STEPS = [
     title: 'Chọn phân loại & thêm vào giỏ hàng',
     description:
       'Nếu sản phẩm có nhiều phân loại (màu sắc, mẫu mã, dung tích, kích thước...), hãy chọn đúng phân loại bạn cần rồi bấm nút Thêm vào giỏ hàng.',
+    imageUrl: STEP_02_IMAGE_URL,
+    imageAlt: 'Minh họa chọn phân loại, số lượng và bấm Thêm vào giỏ hàng',
     tip: 'Kiểm tra kỹ phân loại trước khi bấm mua để tránh nhầm lẫn khi shop đóng gói giao hàng.',
   },
   {
@@ -27,6 +49,8 @@ const STEPS = [
     title: 'Kiểm tra giỏ hàng & mã/chương trình ưu đãi',
     description:
       'Mở biểu tượng Giỏ Hàng ở góc trên để kiểm tra lại tên sản phẩm, phân loại, số lượng và các chương trình khuyến mãi đang áp dụng tự động hoặc mã ưu đãi (nếu có).',
+    imageUrl: STEP_03_IMAGE_URL,
+    imageAlt: 'Minh họa kiểm tra giỏ hàng, phân loại, số lượng và đặt hàng',
     tip: 'Có thể tăng/giảm số lượng hoặc xóa bớt sản phẩm ngay trong giỏ hàng trước khi sang bước thanh toán.',
   },
   {
@@ -34,6 +58,8 @@ const STEPS = [
     title: 'Điền thông tin nhận hàng & xác nhận đặt đơn',
     description:
       'Nhập đầy đủ Họ tên, Số điện thoại đang liên lạc được và Địa chỉ nhận hàng chi tiết (số nhà, đường, phường/xã, quận/huyện, tỉnh/thành). Rà soát lại tổng tiền rồi bấm Xác nhận đặt hàng.',
+    imageUrl: STEP_04_IMAGE_URL,
+    imageAlt: 'Minh họa chọn địa chỉ nhận hàng đã lưu hoặc thêm địa chỉ mới và xác nhận đặt hàng',
     tip: 'Ghi rõ số nhà, hẻm/ngõ hoặc mốc dễ tìm để shipper giao nhanh và không bị trễ hẹn.',
   },
 ];
@@ -112,6 +138,23 @@ export default function OrderGuidePage() {
               <p className="mt-2.5 text-xs leading-relaxed text-neutral-600 dark:text-neutral-300 sm:text-[13px]">
                 {step.description}
               </p>
+
+              {step.imageUrl && (
+                <div className="my-2.5 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-950">
+                  <img
+                    src={step.imageUrl}
+                    alt={step.imageAlt || step.title}
+                    className="h-auto w-full object-contain"
+                    loading="lazy"
+                  />
+                </div>
+              )}
+
+              {step.afterImageDescription && (
+                <p className="mt-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-300 sm:text-[13px]">
+                  {step.afterImageDescription}
+                </p>
+              )}
             </div>
 
             <div className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-[11px] leading-snug text-amber-800 dark:text-amber-300">
