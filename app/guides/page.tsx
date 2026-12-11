@@ -7,6 +7,9 @@ export const metadata: Metadata = {
     'Hướng dẫn chi tiết cách tạo tài khoản khách hàng và cài đặt ứng dụng Đẹp Và Xinh Shop trên điện thoại Android và iOS.',
 };
 
+const IOS_INSTALL_IMAGE_URL =
+  'https://res.cloudinary.com/dpsejpp2/image/upload/v1796975228/Gemini_Generated_Image_4nxhwz4nxhwz4nxh.png';
+
 export default function GuidesPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:py-8 space-y-6">
@@ -125,10 +128,10 @@ export default function GuidesPage() {
             <h3 className="text-base font-bold text-blue-700 dark:text-blue-400">
               🍏 Trên iPhone / iPad (iOS - Safari)
             </h3>
+            <p className="text-xs sm:text-sm">
+              Mở trình duyệt web <strong>Safari</strong> trên iPhone/iPad và vào địa chỉ website của shop.
+            </p>
             <ol className="list-decimal pl-5 space-y-1.5 text-xs sm:text-sm">
-              <li>
-                Mở trình duyệt <strong>Safari</strong> trên iPhone/iPad và vào địa chỉ website của shop.
-              </li>
               <li>
                 Nhấn vào biểu tượng <strong>Chia sẻ</strong> (ô vuông có mũi tên hướng lên ở thanh công cụ Safari).
               </li>
@@ -139,6 +142,14 @@ export default function GuidesPage() {
                 Nhấn <strong>Thêm</strong> ở góc trên bên phải để hoàn tất. Từ lần sau bạn có thể mở trực tiếp từ icon trên màn hình chính.
               </li>
             </ol>
+            <div className="relative my-3 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950">
+              <img
+                src={IOS_INSTALL_IMAGE_URL}
+                alt="Hướng dẫn thêm ứng dụng web vào màn hình chính trên iPhone / iPad"
+                className="w-full object-contain"
+                loading="lazy"
+              />
+            </div>
           </section>
 
           <section className="rounded-xl bg-neutral-50 dark:bg-neutral-800/60 p-4 border border-neutral-200/70 dark:border-neutral-700/70 space-y-1">
