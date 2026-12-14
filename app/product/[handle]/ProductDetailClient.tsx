@@ -1,6 +1,7 @@
 "use client";
 
 import { useCart } from 'context/CartContext';
+import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 
 interface CustomerSession {
@@ -13,6 +14,7 @@ interface CustomerSession {
 }
 
 export default function ProductDetailClient({ handle }: { handle: string }) {
+  const router = useRouter();
   const { addToCart, setIsCartOpen } = useCart();
 
   const [product, setProduct] = useState<any>(null);
@@ -33,6 +35,14 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   const [submittingReview, setSubmittingReview] = useState(false);
 
   const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const handleBack = () => {
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push('/');
+    }
+  };
 
   useEffect(() => {
     let uuid = localStorage.getItem('shop_client_uuid');
@@ -243,16 +253,45 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
     }
   }, [product?.id, computedOptions]);
 
+  const backButton3D = (
+    <button
+      type="button"
+      onClick={handleBack}
+      aria-label="Quay lại"
+      className="group/back relative inline-flex shrink-0 items-center gap-1 overflow-hidden rounded-full border border-white/80 dark:border-amber-300/30 bg-gradient-to-b from-white via-amber-50/70 to-amber-100/80 dark:from-neutral-800 dark:via-neutral-850 dark:to-neutral-900 px-3 py-1 text-xs font-semibold text-neutral-800 dark:text-amber-100 shadow-[0_3px_0_rgba(217,119,6,0.22),0_5px_12px_rgba(245,158,11,0.18)] dark:shadow-[0_3px_0_rgba(0,0,0,0.65),0_4px_12px_rgba(251,191,36,0.12)] hover:-translate-y-0.5 hover:shadow-[0_4px_0_rgba(217,119,6,0.28),0_7px_16px_rgba(245,158,11,0.28)] active:translate-y-[2px] active:shadow-[0_1px_0_rgba(217,119,6,0.22)] transition-all duration-200 cursor-pointer"
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/80 dark:via-amber-200/20 to-transparent group-hover/back:translate-x-full transition-transform duration-700 ease-out"
+      />
+      <svg
+        className="relative z-10 h-3.5 w-3.5 text-amber-600 dark:text-amber-300 transition-transform duration-200 group-hover/back:-translate-x-0.5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+      >
+        <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+      </svg>
+      <span className="relative z-10 tracking-tight">Quay lại</span>
+    </button>
+  );
+
   if (loading) {
     return (
-      <div className="mx-auto max-w-screen-xl px-4 py-16 text-center text-base text-neutral-600 dark:text-neutral-300">
+      <div className="mx-auto max-w-screen-xl px-4 py-12 text-center text-sm text-neutral-600 dark:text-neutral-300">
         Đang tải dữ liệu sản phẩm...
       </div>
     );
   }
 
   if (!product) {
-    return <div className="mx-auto max-w-screen-xl px-4 py-16 text-center text-base">Không tìm thấy sản phẩm.</div>;
+    return (
+      <div className="mx-auto max-w-screen-xl px-4 py-12 text-center text-sm space-y-3">
+        <div>Không tìm thấy sản phẩm.</div>
+        <div>{backButton3D}</div>
+      </div>
+    );
   }
 
   const normalize = (str: any) => String(str || '').trim().toLowerCase();
@@ -419,44 +458,44 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   };
 
   const reviewsSectionContent = (
-    <div className="border-t border-neutral-200 dark:border-neutral-800 pt-6 space-y-4">
-      <h2 className="text-lg sm:text-xl font-bold">Đánh giá & Nhận xét sản phẩm</h2>
+    <div className="border-t border-neutral-200 dark:border-neutral-800 pt-2.5 space-y-2">
+      <h2 className="text-sm sm:text-base font-bold leading-tight">Đánh giá & Nhận xét sản phẩm</h2>
 
-      <div className="space-y-3">
-        <div className="flex items-center gap-3 p-3.5 bg-neutral-50 dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800">
-          <span className="text-2xl font-extrabold text-amber-500">{averageRating}</span>
-          <div>
-            <div className="flex text-amber-400 text-sm">★★★★★</div>
-            <span className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300">
+      <div className="space-y-2">
+        <div className="flex items-center gap-2.5 px-3 py-2 bg-neutral-50 dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-800">
+          <span className="text-lg sm:text-xl font-extrabold text-amber-500 leading-none">{averageRating}</span>
+          <div className="leading-tight">
+            <div className="flex text-amber-400 text-xs">★★★★★</div>
+            <span className="text-[11px] sm:text-xs text-neutral-600 dark:text-neutral-300">
               Dựa trên {reviews.length} lượt đánh giá
             </span>
           </div>
         </div>
 
         {checkingAuth ? (
-          <div className="p-3.5 bg-neutral-50 dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 text-sm text-neutral-600 dark:text-neutral-300">
+          <div className="p-2.5 bg-neutral-50 dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-600 dark:text-neutral-300">
             Đang kiểm tra đăng nhập...
           </div>
         ) : !currentUser ? (
-          <div className="p-3.5 bg-neutral-50 dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 text-sm text-neutral-700 dark:text-neutral-200">
+          <div className="p-2.5 bg-neutral-50 dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-700 dark:text-neutral-200">
             Vui lòng đăng nhập để đánh giá sản phẩm.
           </div>
         ) : (
-          <form onSubmit={handleAddReview} className="space-y-3 bg-neutral-50 dark:bg-neutral-900 p-3.5 rounded-xl border border-neutral-200 dark:border-neutral-800">
-            <h3 className="font-semibold text-xs sm:text-sm uppercase tracking-wide text-neutral-700 dark:text-neutral-200">
+          <form onSubmit={handleAddReview} className="space-y-2 bg-neutral-50 dark:bg-neutral-900 p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800">
+            <h3 className="font-semibold text-[11px] uppercase tracking-wide text-neutral-700 dark:text-neutral-200">
               Gửi đánh giá của bạn
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="text"
                 readOnly
                 value={reviewerName}
-                className="w-full bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-300 dark:border-neutral-700 rounded-lg p-2 text-sm text-neutral-800 dark:text-neutral-200 cursor-not-allowed"
+                className="w-full bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 cursor-not-allowed"
               />
               <select
                 value={newReview.rating}
                 onChange={(e) => setNewReview({ ...newReview, rating: Number(e.target.value) })}
-                className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg p-2 text-sm focus:outline-none focus:border-blue-500"
+                className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500"
               >
                 <option value="5">⭐⭐⭐⭐⭐ (5/5 sao - Tuyệt vời)</option>
                 <option value="4">⭐⭐⭐⭐ (4/5 sao - Hài lòng)</option>
@@ -466,17 +505,17 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
               </select>
             </div>
             <textarea
-              rows={3}
+              rows={2}
               required
               placeholder="Nhận xét chi tiết về sản phẩm..."
               value={newReview.comment}
               onChange={(e) => setNewReview({ ...newReview, comment: e.target.value })}
-              className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg p-2.5 text-sm focus:outline-none focus:border-blue-500"
+              className="w-full bg-white dark:bg-neutral-950 border border-neutral-300 dark:border-neutral-700 rounded-lg p-2 text-xs focus:outline-none focus:border-blue-500"
             />
             <button
               type="submit"
               disabled={submittingReview}
-              className="bg-black dark:bg-white text-white dark:text-black font-semibold px-4 py-2 rounded-lg text-sm hover:opacity-85 disabled:opacity-50 transition"
+              className="bg-black dark:bg-white text-white dark:text-black font-semibold px-3.5 py-1.5 rounded-lg text-xs hover:opacity-85 disabled:opacity-50 transition"
             >
               {submittingReview ? 'Đang gửi...' : 'Gửi nhận xét'}
             </button>
@@ -484,25 +523,25 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
         )}
       </div>
 
-      <div className="space-y-2.5">
-        <h3 className="font-semibold text-xs sm:text-sm text-neutral-700 dark:text-neutral-200 uppercase tracking-wide">
+      <div className="space-y-2">
+        <h3 className="font-semibold text-[11px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wide">
           Khách hàng nhận xét ({reviews.length})
         </h3>
         {reviews.length === 0 ? (
-          <div className="text-sm text-neutral-600 dark:text-neutral-300 italic py-2">
+          <div className="text-xs text-neutral-600 dark:text-neutral-300 italic py-1">
             Chưa có đánh giá nào cho sản phẩm này. Hãy là người đầu tiên đánh giá!
           </div>
         ) : (
           reviews.map((rev) => (
-            <div key={rev.id} className="p-3 rounded-lg border border-neutral-200 dark:border-neutral-800 space-y-1.5 bg-white dark:bg-neutral-950">
+            <div key={rev.id} className="p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 space-y-1 bg-white dark:bg-neutral-950">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-sm">{rev.name}</span>
-                <span className="text-xs text-neutral-500 dark:text-neutral-400">{rev.date}</span>
+                <span className="font-bold text-xs">{rev.name}</span>
+                <span className="text-[11px] text-neutral-500 dark:text-neutral-400">{rev.date}</span>
               </div>
-              <div className="text-amber-400 text-sm">
+              <div className="text-amber-400 text-xs">
                 {"★".repeat(Number(rev.rating || 5))}{"☆".repeat(5 - Number(rev.rating || 5))}
               </div>
-              <p className="text-sm text-neutral-700 dark:text-neutral-200">{rev.comment}</p>
+              <p className="text-xs text-neutral-700 dark:text-neutral-200">{rev.comment}</p>
             </div>
           ))
         )}
@@ -511,14 +550,19 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   );
 
   return (
-    <div className="mx-auto max-w-screen-xl px-4 py-3 md:py-5 text-black dark:text-white text-sm sm:text-base">
-      <div className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 mb-4">
-        Home &gt; {product.title}
+    <div className="mx-auto max-w-screen-xl px-4 py-1.5 md:py-2 text-black dark:text-white text-sm sm:text-base">
+      <div className="flex items-center gap-2.5 mb-2 min-w-0">
+        {backButton3D}
+
+        <div className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-tight truncate">
+          Home &gt; {product.title}
+        </div>
       </div>
 
       <div className="flex flex-col md:grid md:grid-cols-2 md:gap-8">
-        <div className="space-y-6 order-1">
-          <div className="space-y-3">
+        {/* CỘT TRÁI: GIỮ KHUNG ẢNH NHƯ BAN ĐẦU, KÉO SÁT PHẦN ĐÁNH GIÁ & THU NHỎ TIÊU ĐỀ / ĐIỂM 5.0 */}
+        <div className="space-y-2.5 order-1">
+          <div className="space-y-1.5">
             <div className="group/gallery relative flex justify-center bg-neutral-100 dark:bg-neutral-900 rounded-lg p-4 border border-neutral-200 dark:border-neutral-800 min-h-[320px] items-center">
               {hasDiscount && (
                 <span className="absolute top-3 left-3 z-10 rounded bg-red-600 px-2.5 py-1 text-xs sm:text-sm font-bold text-white shadow">
@@ -570,7 +614,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
             </div>
 
             {validImages.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="flex gap-2 overflow-x-auto pb-0.5">
                 {validImages.map((imgUrl, index) => (
                   <button
                     key={index}
@@ -579,7 +623,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
                     }}
                     type="button"
                     onClick={() => handleSelectImageByIndex(index)}
-                    className={`relative flex-shrink-0 w-16 h-16 rounded-lg border-2 p-1 bg-neutral-100 dark:bg-neutral-900 overflow-hidden transition-all cursor-pointer ${
+                    className={`relative flex-shrink-0 w-13 h-13 rounded-lg border-2 p-1 bg-neutral-100 dark:bg-neutral-900 overflow-hidden transition-all cursor-pointer ${
                       currentIndex === index
                         ? 'border-blue-600 scale-105'
                         : 'border-neutral-200 dark:border-neutral-800 opacity-65 hover:opacity-100'
@@ -601,38 +645,39 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
           </div>
         </div>
 
-        <div className="flex flex-col justify-start space-y-5 order-2 mt-6 md:mt-0">
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight leading-snug">{product.title}</h1>
+        {/* CỘT PHẢI: GIỮ NGUYÊN NHƯ ĐÃ CHỈNH */}
+        <div className="flex flex-col justify-start space-y-2.5 sm:space-y-3 order-2 mt-3.5 md:mt-0">
+          <h1 className="text-lg sm:text-xl font-semibold tracking-tight leading-snug">{product.title}</h1>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handleToggleLike}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-full border text-sm font-semibold transition shadow-sm ${
+              className={`flex items-center gap-1 px-3 py-1 rounded-full border text-xs font-semibold transition shadow-sm ${
                 isLiked
                   ? 'bg-rose-50 border-rose-500 text-rose-600 dark:bg-rose-950/40'
                   : 'bg-white dark:bg-neutral-900 border-rose-300 text-rose-500 hover:border-rose-500 hover:bg-rose-50/50'
               }`}
             >
-              <span className="text-base">❤️</span>
+              <span className="text-xs">❤️</span>
               <span>{isLiked ? 'Đã thích' : 'Thích'}</span>
             </button>
-            <span className="text-sm text-neutral-700 dark:text-neutral-300">
+            <span className="text-xs text-neutral-700 dark:text-neutral-300">
               <strong className="text-black dark:text-white">{likeCount}</strong> khách hàng đã thích sản phẩm này
             </span>
           </div>
 
-          <div className="flex items-baseline gap-2.5">
+          <div className="flex items-baseline gap-2">
             {hasDiscount ? (
               <>
-                <span className="text-xl sm:text-2xl font-semibold text-red-600 dark:text-red-500">
+                <span className="text-lg sm:text-xl font-bold text-red-600 dark:text-red-500">
                   {finalPrice.toLocaleString('vi-VN')} đ
                 </span>
-                <span className="text-sm sm:text-base font-normal text-neutral-500 line-through">
+                <span className="text-xs sm:text-sm font-normal text-neutral-500 line-through">
                   {originalPrice.toLocaleString('vi-VN')} đ
                 </span>
               </>
             ) : (
-              <span className="text-xl sm:text-2xl font-semibold text-blue-600 dark:text-blue-500">
+              <span className="text-lg sm:text-xl font-bold text-blue-600 dark:text-blue-500">
                 {originalPrice.toLocaleString('vi-VN')} đ
               </span>
             )}
@@ -640,17 +685,17 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
 
           <hr className="border-neutral-200 dark:border-neutral-800" />
 
-          <form onSubmit={handleAddToCart} className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <form onSubmit={handleAddToCart} className="space-y-2.5 sm:space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {computedOptions.map((option: any) => (
                 <div key={option.id || option.name}>
-                  <label className="block text-xs sm:text-sm font-semibold text-neutral-700 dark:text-neutral-200 mb-1.5 uppercase tracking-wide">
+                  <label className="block text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 mb-1 uppercase tracking-wide">
                     {option.name}
                   </label>
                   <select
                     value={selectedOptions[option.name] || ''}
                     onChange={(e) => handleOptionChange(option.name, e.target.value)}
-                    className="w-full bg-transparent border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2.5 text-sm sm:text-base font-medium focus:outline-none focus:border-blue-500 dark:bg-neutral-900"
+                    className="w-full bg-transparent border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-medium focus:outline-none focus:border-blue-500 dark:bg-neutral-900"
                   >
                     {option.values.map((val: string) => (
                       <option key={val} value={val} className="dark:bg-neutral-900">
@@ -662,7 +707,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
               ))}
 
               <div>
-                <label className="block text-xs sm:text-sm font-semibold text-neutral-700 dark:text-neutral-200 mb-1.5 uppercase tracking-wide">
+                <label className="block text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 mb-1 uppercase tracking-wide">
                   Số lượng
                 </label>
                 <input
@@ -671,12 +716,12 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
                   max={isAvailable && stockQuantity > 0 ? stockQuantity : undefined}
                   value={quantity}
                   onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
-                  className="w-full bg-transparent border border-neutral-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-center text-sm sm:text-base font-medium h-[42px] focus:outline-none focus:border-blue-500"
+                  className="w-full bg-transparent border border-neutral-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-center text-xs sm:text-sm font-medium h-[34px] focus:outline-none focus:border-blue-500"
                 />
               </div>
             </div>
 
-            <div className="space-y-1 text-sm sm:text-base font-medium">
+            <div className="space-y-0.5 text-xs sm:text-sm font-medium">
               <div>
                 Tình trạng kho:{' '}
                 {isAvailable ? (
@@ -691,7 +736,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
               </div>
 
               {!isAvailable && (
-                <div className="text-xs sm:text-sm italic text-neutral-600 dark:text-neutral-300">
+                <div className="text-[11px] sm:text-xs italic text-neutral-600 dark:text-neutral-300">
                   Ghi chú: Hàng đặt nhận sau 10-15 ngày
                 </div>
               )}
@@ -699,7 +744,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
 
             <button
               type="submit"
-              className={`w-full font-bold py-3 px-6 rounded-lg transition-colors text-center text-sm sm:text-base block ${
+              className={`w-full font-bold py-2.5 px-4 rounded-lg transition-colors text-center text-xs sm:text-sm block ${
                 isAvailable
                   ? 'bg-blue-600 hover:bg-blue-700 text-white'
                   : 'bg-amber-600 hover:bg-amber-700 text-white'
@@ -710,12 +755,12 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
           </form>
           <hr className="border-neutral-200 dark:border-neutral-800" />
 
-          <div className="text-sm sm:text-base text-neutral-700 dark:text-neutral-200 leading-relaxed space-y-2 whitespace-pre-line">
+          <div className="text-xs sm:text-sm text-neutral-700 dark:text-neutral-200 leading-snug space-y-1.5 whitespace-pre-line">
             <p className="font-semibold text-black dark:text-white">Mô tả sản phẩm:</p>
             <p>{selectedVariant?.description || product.description}</p>
           </div>
         </div>
-        <div className="block md:hidden order-3 mt-6">
+        <div className="block md:hidden order-3 mt-3">
           {reviewsSectionContent}
         </div>
       </div>
