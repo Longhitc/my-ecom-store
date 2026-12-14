@@ -52,9 +52,18 @@ export default function AdminProductsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
 
-  // State quản lý phân trang (10 sản phẩm mỗi trang)
+  // State quản lý phân trang (8 sản phẩm mỗi trang)
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const [jumpPageInput, setJumpPageInput] = useState('1');
+  const pageSize = 8;
+
+  // State hover xem ảnh bự giống trang khuyến mãi
+  const [hoveredPreview, setHoveredPreview] = useState<{
+    url: string;
+    title: string;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -645,25 +654,46 @@ export default function AdminProductsPage() {
     return matchesSearch && matchesCategory;
   });
 
-  // Tính toán phân trang
+  // Tính toán phân trang (8 dòng/trang)
   const totalPages = Math.ceil(filteredProducts.length / pageSize) || 1;
   const startIndex = (currentPage - 1) * pageSize;
   const currentProducts = filteredProducts.slice(startIndex, startIndex + pageSize);
 
+  const goToPage = (targetPage: number) => {
+    const clamped = Math.min(Math.max(Math.round(targetPage) || 1, 1), totalPages);
+    setCurrentPage(clamped);
+    setJumpPageInput(String(clamped));
+  };
+
+  const handleJumpPageSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseInt(jumpPageInput, 10);
+    if (!Number.isNaN(parsed)) {
+      goToPage(parsed);
+    } else {
+      setJumpPageInput(String(currentPage));
+    }
+  };
+
   useEffect(() => {
     setCurrentPage(1);
+    setJumpPageInput('1');
   }, [searchTerm, categoryFilter]);
+
+  useEffect(() => {
+    setJumpPageInput(String(currentPage));
+  }, [currentPage]);
 
   const activeSubImageCount = formData.images.filter((u) => Boolean(u && u.trim())).length;
 
   return (
-    <div className="min-h-screen bg-neutral-950 p-3 sm:p-6 text-white">
+    <div className="min-h-screen bg-neutral-950 p-2.5 sm:p-4 text-white">
       <div className="mx-auto max-w-7xl">
-        {/* Header */}
-        <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold">🛍️ Quản lý sản phẩm</h1>
-            <p className="text-xs sm:text-sm text-neutral-400">Thêm, sửa, xóa và quản lý kho hàng</p>
+        {/* Header gọn */}
+        <div className="mb-2.5 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          <div className="leading-tight">
+            <h1 className="text-base sm:text-lg font-bold">🛍️ Quản lý sản phẩm</h1>
+            <p className="text-[11px] sm:text-xs text-neutral-400">Thêm, sửa, xóa và quản lý kho hàng</p>
           </div>
           <div className="flex gap-2">
             <button
@@ -671,33 +701,33 @@ export default function AdminProductsPage() {
                 fetchCategoriesFromMenus();
                 fetchProducts();
               }}
-              className="flex-1 sm:flex-none rounded-lg bg-neutral-800 px-3 py-2 text-xs font-medium text-white transition hover:bg-neutral-700 active:scale-95"
+              className="flex-1 sm:flex-none rounded-lg bg-neutral-800 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-700 active:scale-95"
             >
               🔄 Tải lại
             </button>
             <button
               onClick={handleOpenAdd}
-              className="flex-1 sm:flex-none rounded-lg bg-amber-500 px-3 py-2 text-xs font-semibold text-black transition hover:bg-amber-400 active:scale-95"
+              className="flex-1 sm:flex-none rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-black transition hover:bg-amber-400 active:scale-95"
             >
               ➕ Thêm mới
             </button>
           </div>
         </div>
 
-        {/* Thanh tìm kiếm & bộ lọc */}
-        <div className="mb-4 flex flex-col gap-2 md:flex-row md:gap-4">
+        {/* Thanh tìm kiếm & bộ lọc gọn */}
+        <div className="mb-2.5 flex flex-col gap-2 md:flex-row md:gap-2.5">
           <input
             type="text"
             placeholder="Tìm tên sản phẩm, mã ID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm text-white placeholder-neutral-500 focus:border-amber-500 focus:outline-none"
+            className="w-full rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs sm:text-[13px] text-white placeholder-neutral-500 focus:border-amber-500 focus:outline-none"
           />
 
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="w-full md:w-auto rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none"
+            className="w-full md:w-auto rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-1.5 text-xs sm:text-[13px] text-white focus:border-amber-500 focus:outline-none"
           >
             <option value="ALL">Tất cả danh mục</option>
             {categoryOptions.map((cat) => (
@@ -718,7 +748,7 @@ export default function AdminProductsPage() {
         ) : (
           <>
             {/* GIAO DIỆN MOBILE */}
-            <div className="grid grid-cols-1 gap-3 md:hidden">
+            <div className="grid grid-cols-1 gap-2.5 md:hidden">
               {currentProducts.map((product) => {
                 const displayImage = product.featured_image_url || product.image_url;
                 const pCats = Array.isArray(product.categories) ? product.categories : (product.category ? [product.category] : []);
@@ -735,32 +765,32 @@ export default function AdminProductsPage() {
                 return (
                   <div
                     key={product.id}
-                    className="flex flex-col gap-3 rounded-xl border border-neutral-800 bg-neutral-900 p-3 shadow-md"
+                    className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-900 p-2.5 shadow-md"
                   >
-                    <div className="flex gap-3">
+                    <div className="flex gap-2.5">
                       {displayImage ? (
                         <img
                           src={displayImage}
                           alt={product.title}
-                          className="h-16 w-16 shrink-0 rounded-lg border border-neutral-800 object-cover"
+                          className="h-12 w-12 shrink-0 rounded-lg border border-neutral-800 object-cover"
                         />
                       ) : (
-                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-neutral-800 text-[10px] text-neutral-500">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-neutral-800 text-[10px] text-neutral-500">
                           No img
                         </div>
                       )}
                       <div className="flex flex-1 flex-col justify-between overflow-hidden">
                         <div>
-                          <p className="text-sm font-semibold text-white break-words">{product.title}</p>
-                          <p className="font-mono text-[11px] text-neutral-500">#{product.id}</p>
+                          <p className="text-xs font-medium leading-snug text-white line-clamp-3">{product.title}</p>
+                          <p className="font-mono text-[10px] text-neutral-500">#{product.id}</p>
                         </div>
-                        <span className="inline-block w-fit rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] text-neutral-400 break-words" title={displayCategoryNames}>
+                        <span className="inline-block w-fit rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] leading-snug text-neutral-400 line-clamp-3" title={displayCategoryNames}>
                           📁 {displayCategoryNames}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-neutral-800/60 pt-2 text-xs">
+                    <div className="flex items-center justify-between border-t border-neutral-800/60 pt-1.5 text-xs">
                       <div>
                         <span className="text-neutral-400">Giá: </span>
                         <span className="font-bold text-amber-400">
@@ -778,7 +808,7 @@ export default function AdminProductsPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-neutral-800/60 pt-2">
+                    <div className="flex items-center justify-between border-t border-neutral-800/60 pt-1.5">
                       <div className="flex items-center gap-1.5">
                         <ProductStatusToggle productId={product.id} initialStatus={activeStatus} />
                         <span className={`text-xs font-medium ${activeStatus ? 'text-green-400' : 'text-neutral-500'}`}>
@@ -789,13 +819,13 @@ export default function AdminProductsPage() {
                       <div className="flex gap-2">
                         <button
                           onClick={() => handleOpenEdit(product)}
-                          className="rounded bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-400 active:bg-blue-500/30"
+                          className="rounded bg-blue-500/10 px-2.5 py-1 text-xs font-semibold text-blue-400 active:bg-blue-500/30"
                         >
                           Sửa
                         </button>
                         <button
                           onClick={() => handleDelete(product.id)}
-                          className="rounded bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-400 active:bg-red-500/30"
+                          className="rounded bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-400 active:bg-red-500/30"
                         >
                           Xóa
                         </button>
@@ -806,18 +836,18 @@ export default function AdminProductsPage() {
               })}
             </div>
 
-            {/* GIAO DIỆN DESKTOP */}
+            {/* GIAO DIỆN DESKTOP - DÒNG GỌN + TÊN SP & DANH MỤC TỐI ĐA 3 DÒNG + HOVER PHÓNG TO ẢNH */}
             <div className="hidden overflow-x-auto rounded-xl border border-neutral-800 bg-neutral-900 md:block">
               <table className="w-full text-left text-sm text-neutral-300">
                 <thead className="border-b border-neutral-800 bg-neutral-950/50 text-xs uppercase text-neutral-400">
                   <tr>
-                    <th className="p-4 whitespace-nowrap">Thao tác</th>
-                    <th className="p-4">Sản phẩm</th>
-                    <th className="p-4">Danh mục</th>
-                    <th className="p-4 whitespace-nowrap">Giá bán</th>
-                    <th className="p-4 whitespace-nowrap">Tồn kho</th>
-                    <th className="p-4 text-center whitespace-nowrap">Trạng thái</th>
-                    <th className="p-4 text-right whitespace-nowrap">Xóa bỏ</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Thao tác</th>
+                    <th className="py-2 px-3">Sản phẩm</th>
+                    <th className="py-2 px-3">Danh mục</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Giá bán</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Tồn kho</th>
+                    <th className="py-2 px-3 text-center whitespace-nowrap">Trạng thái</th>
+                    <th className="py-2 px-3 text-right whitespace-nowrap">Xóa bỏ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-800">
@@ -836,46 +866,72 @@ export default function AdminProductsPage() {
 
                     return (
                       <tr key={product.id} className="transition hover:bg-neutral-800/50">
-                        <td className="p-4 whitespace-nowrap">
+                        <td className="py-2 px-3 whitespace-nowrap">
                           <button
                             onClick={() => handleOpenEdit(product)}
-                            className="rounded bg-blue-500/10 px-3 py-1 text-xs font-semibold text-blue-400 hover:bg-blue-500/20"
+                            className="rounded bg-blue-500/10 px-2.5 py-1 text-xs font-semibold text-blue-400 hover:bg-blue-500/20"
                           >
                             Sửa Chi Tiết
                           </button>
                         </td>
 
-                        <td className="p-4 max-w-xs">
-                          <div className="flex items-center gap-3">
+                        <td className="py-2 px-3 max-w-xs">
+                          <div className="flex items-center gap-2.5">
                             {displayImage ? (
                               <img
                                 src={displayImage}
                                 alt={product.title}
-                                className="h-12 w-12 shrink-0 rounded-lg border border-neutral-800 object-cover"
+                                onMouseEnter={(e) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setHoveredPreview({
+                                    url: displayImage,
+                                    title: product.title,
+                                    x: Math.min(rect.right + 12, window.innerWidth - 220),
+                                    y: Math.min(Math.max(rect.top - 40, 12), window.innerHeight - 230),
+                                  });
+                                }}
+                                onMouseMove={(e) => {
+                                  setHoveredPreview((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          x: Math.min(e.clientX + 18, window.innerWidth - 220),
+                                          y: Math.min(Math.max(e.clientY - 80, 12), window.innerHeight - 230),
+                                        }
+                                      : null
+                                  );
+                                }}
+                                onMouseLeave={() => setHoveredPreview(null)}
+                                className="h-9 w-9 shrink-0 cursor-zoom-in rounded-md border border-neutral-800 object-cover transition-transform duration-150 hover:scale-105"
                               />
                             ) : (
-                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-neutral-800 text-xs text-neutral-500">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-neutral-800 text-[10px] text-neutral-500">
                                 No img
                               </div>
                             )}
                             <div className="min-w-0">
-                              <p className="font-semibold text-white break-words">{product.title}</p>
-                              <p className="font-mono text-xs text-neutral-500 whitespace-nowrap">#{product.id}</p>
+                              <p className="text-xs leading-snug font-medium text-white line-clamp-3" title={product.title}>
+                                {product.title}
+                              </p>
+                              <p className="mt-0.5 font-mono text-[11px] leading-none text-neutral-500 whitespace-nowrap">#{product.id}</p>
                             </div>
                           </div>
                         </td>
 
-                        <td className="p-4 text-xs font-medium text-neutral-400 max-w-xs">
-                          <span className="rounded bg-neutral-800 px-2 py-1 inline-block break-words">
+                        <td className="py-2 px-3 text-xs font-medium text-neutral-400 max-w-sm">
+                          <span
+                            className="rounded bg-neutral-800 px-2 py-1 inline-block text-[11px] leading-snug line-clamp-3"
+                            title={displayCategoryNames}
+                          >
                             {displayCategoryNames}
                           </span>
                         </td>
 
-                        <td className="p-4 font-bold text-amber-400 whitespace-nowrap">
+                        <td className="py-2 px-3 text-xs sm:text-sm font-bold text-amber-400 whitespace-nowrap">
                           {product.price ? product.price.toLocaleString('vi-VN') : 0} đ
                         </td>
 
-                        <td className="p-4 whitespace-nowrap">
+                        <td className="py-2 px-3 whitespace-nowrap">
                           <span
                             className={`text-xs font-semibold ${
                               (product.stock ?? 0) > 0 ? 'text-green-400' : 'text-red-400'
@@ -885,8 +941,8 @@ export default function AdminProductsPage() {
                           </span>
                         </td>
 
-                        <td className="p-4 text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center gap-2 whitespace-nowrap">
+                        <td className="py-2 px-3 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                             <ProductStatusToggle
                               productId={product.id}
                               initialStatus={activeStatus}
@@ -897,10 +953,10 @@ export default function AdminProductsPage() {
                           </div>
                         </td>
 
-                        <td className="p-4 text-right whitespace-nowrap">
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
                           <button
                             onClick={() => handleDelete(product.id)}
-                            className="rounded bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-400 hover:bg-red-500/20"
+                            className="rounded bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-400 hover:bg-red-500/20"
                           >
                             Xóa
                           </button>
@@ -912,38 +968,88 @@ export default function AdminProductsPage() {
               </table>
             </div>
 
-            {/* THANH PHÂN TRANG (PAGINATION) */}
+            {/* POPUP PHÓNG TO ẢNH KHI DI CHUỘT VÀO ICON */}
+            {hoveredPreview && (
+              <div
+                style={{ left: hoveredPreview.x, top: hoveredPreview.y }}
+                className="pointer-events-none fixed z-[9998] w-48 rounded-xl border border-neutral-700 bg-neutral-900 p-1.5 shadow-2xl"
+              >
+                <img
+                  src={hoveredPreview.url}
+                  alt={hoveredPreview.title}
+                  className="h-44 w-full rounded-lg object-cover bg-neutral-950"
+                />
+                <p className="mt-1 px-1 text-[11px] font-medium text-neutral-200 line-clamp-1">
+                  {hoveredPreview.title}
+                </p>
+              </div>
+            )}
+
+            {/* THANH PHÂN TRANG (PAGINATION - 8 DÒNG / TRANG + NHẬP SỐ TRANG NHẢY NGAY) */}
             {totalPages > 1 && (
-              <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-3 text-xs text-neutral-400">
+              <div className="mt-2.5 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-neutral-900 px-4 py-2 text-xs text-neutral-400">
                 <div>
                   Hiển thị từ <span className="font-semibold text-white">{startIndex + 1}</span> đến{' '}
                   <span className="font-semibold text-white">
                     {Math.min(startIndex + pageSize, filteredProducts.length)}
                   </span>{' '}
-                  trong tổng số <span className="font-semibold text-white">{filteredProducts.length}</span> sản phẩm
+                  trong tổng số <span className="font-semibold text-white">{filteredProducts.length}</span> sản phẩm ({pageSize} dòng/trang)
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
                   <button
-                    onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                    onClick={() => goToPage(1)}
                     disabled={currentPage === 1}
-                    className="rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-1.5 font-medium text-white transition hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                    title="Trang đầu"
+                    className="rounded-lg border border-neutral-800 bg-neutral-950 px-2 py-1 font-medium text-white transition hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    «
+                  </button>
+
+                  <button
+                    onClick={() => goToPage(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    className="rounded-lg border border-neutral-800 bg-neutral-950 px-2.5 py-1 font-medium text-white transition hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     ⬅️ Trước
                   </button>
 
-                  <div className="flex items-center gap-1 px-2">
-                    <span className="font-bold text-amber-400">{currentPage}</span>
+                  <form onSubmit={handleJumpPageSubmit} className="flex items-center gap-1 px-1">
+                    <input
+                      type="number"
+                      min={1}
+                      max={totalPages}
+                      value={jumpPageInput}
+                      onChange={(e) => setJumpPageInput(e.target.value)}
+                      onFocus={(e) => e.currentTarget.select()}
+                      aria-label="Nhập số trang"
+                      className="w-12 rounded-md border border-neutral-700 bg-neutral-950 px-1.5 py-1 text-center font-bold text-amber-400 focus:border-amber-500 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    />
                     <span>/</span>
-                    <span>{totalPages}</span>
-                  </div>
+                    <span className="font-semibold text-white">{totalPages}</span>
+                    <button
+                      type="submit"
+                      className="ml-1 rounded-md bg-amber-500/20 px-2 py-1 font-semibold text-amber-300 transition hover:bg-amber-500/30"
+                    >
+                      Đi
+                    </button>
+                  </form>
 
                   <button
-                    onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                    onClick={() => goToPage(currentPage + 1)}
                     disabled={currentPage === totalPages}
-                    className="rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-1.5 font-medium text-white transition hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="rounded-lg border border-neutral-800 bg-neutral-950 px-2.5 py-1 font-medium text-white transition hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Sau ➡️
+                  </button>
+
+                  <button
+                    onClick={() => goToPage(totalPages)}
+                    disabled={currentPage === totalPages}
+                    title="Trang cuối"
+                    className="rounded-lg border border-neutral-800 bg-neutral-950 px-2 py-1 font-medium text-white transition hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    »
                   </button>
                 </div>
               </div>
