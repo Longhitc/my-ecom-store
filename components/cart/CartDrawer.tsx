@@ -1,44 +1,37 @@
 "use client";
 
-import { useAuth } from "context/auth-context"; // Đổi đường dẫn phù hợp với auth context của bạn
 import { useRouter } from "next/navigation";
 import { useCart } from "../../context/CartContext";
 
 export default function CartDrawer() {
   const { cartItems, isCartOpen, setIsCartOpen, removeFromCart, updateQuantity, totalAmount } = useCart();
-  const { customer } = useAuth();
   const router = useRouter();
 
   if (!isCartOpen) return null;
 
-  // Xử lý logic khi nhấn nút Đặt Hàng
+  // Xử lý logic khi nhấn nút Xác Nhận: luôn chuyển qua trang checkout
   const handleCheckout = () => {
     setIsCartOpen(false);
-
-    if (!customer) {
-      router.push("/login");
-    } else {
-      router.push("/checkout");
-    }
+    router.push("/checkout");
   };
 
   return (
     // Nâng z-index lên z-[9999] để nằm trên tất cả Navbar/Header
     <div className="fixed inset-0 z-[9999] overflow-hidden">
       {/* Lớp nền đen làm mờ */}
-      <div 
-        className="fixed inset-0 bg-black/50 transition-opacity" 
-        onClick={() => setIsCartOpen(false)} 
+      <div
+        className="fixed inset-0 bg-black/50 transition-opacity"
+        onClick={() => setIsCartOpen(false)}
       />
 
       {/* Container giỏ hàng full màn hình mobile, max-w-md trên desktop */}
       <div className="fixed inset-y-0 right-0 w-full sm:max-w-md flex">
         <div className="w-full h-full bg-white dark:bg-neutral-900 text-black dark:text-white shadow-2xl flex flex-col justify-between border-l border-neutral-200 dark:border-neutral-800">
-          
+
           {/* Header Giỏ hàng */}
           <div className="p-4 sm:p-6 flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
             <h2 className="text-lg sm:text-xl font-bold">Giỏ hàng của bạn</h2>
-            <button 
+            <button
               onClick={() => setIsCartOpen(false)}
               className="p-2 text-neutral-500 hover:text-black dark:hover:text-white text-lg leading-none"
             >
@@ -54,16 +47,16 @@ export default function CartDrawer() {
               </div>
             ) : (
               cartItems.map((item, index) => (
-                <div 
-                  key={`${item.id}-${item.style}-${item.size}-${index}`} 
+                <div
+                  key={`${item.id}-${item.style}-${item.size}-${index}`}
                   className="flex gap-3 sm:gap-4 border-b border-neutral-100 dark:border-neutral-800 pb-4"
                 >
-                  <img 
-                    src={item.imageUrl} 
-                    alt={item.title} 
-                    className="w-16 h-16 sm:w-20 sm:h-20 object-cover bg-neutral-100 dark:bg-neutral-800 rounded-lg p-1 shrink-0" 
+                  <img
+                    src={item.imageUrl}
+                    alt={item.title}
+                    className="w-16 h-16 sm:w-20 sm:h-20 object-cover bg-neutral-100 dark:bg-neutral-800 rounded-lg p-1 shrink-0"
                   />
-                  
+
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
                     <div>
                       <div className="flex justify-between items-start gap-2">
@@ -82,14 +75,14 @@ export default function CartDrawer() {
                     <div className="flex items-center justify-between mt-2 pt-1">
                       {/* Tăng giảm số lượng */}
                       <div className="flex items-center border border-neutral-300 dark:border-neutral-700 rounded">
-                        <button 
+                        <button
                           onClick={() => updateQuantity(item.id, item.style, item.size, -1)}
                           className="px-2 py-0.5 text-xs hover:bg-neutral-200 dark:hover:bg-neutral-800"
                         >
                           -
                         </button>
                         <span className="px-2.5 text-xs font-semibold">{item.quantity}</span>
-                        <button 
+                        <button
                           onClick={() => updateQuantity(item.id, item.style, item.size, 1)}
                           className="px-2 py-0.5 text-xs hover:bg-neutral-200 dark:hover:bg-neutral-800"
                         >
@@ -98,7 +91,7 @@ export default function CartDrawer() {
                       </div>
 
                       {/* Nút xóa */}
-                      <button 
+                      <button
                         onClick={() => removeFromCart(item.id, item.style, item.size)}
                         className="text-xs text-red-500 hover:underline"
                       >
@@ -111,7 +104,7 @@ export default function CartDrawer() {
             )}
           </div>
 
-          {/* Footer Tổng tiền & Thanh toán */}
+          {/* Footer Tổng tiền & Xác nhận */}
           {cartItems.length > 0 && (
             <div className="p-4 sm:p-6 border-t border-neutral-200 dark:border-neutral-800 space-y-4 bg-neutral-50 dark:bg-neutral-900/50">
               <div className="flex justify-between items-center text-base sm:text-lg font-bold">
@@ -120,13 +113,13 @@ export default function CartDrawer() {
                   {Number(totalAmount).toLocaleString('vi-VN')} đ
                 </span>
               </div>
-              
-              {/* Nút Đặt hàng */}
-              <button 
+
+              {/* Nút Xác Nhận */}
+              <button
                 onClick={handleCheckout}
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-colors text-center block text-sm sm:text-base shadow-sm"
               >
-                Đặt Hàng
+                Xác Nhận
               </button>
             </div>
           )}

@@ -2,6 +2,10 @@ import { db } from 'lib/turso';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 
+function normalizePhone(raw: unknown): string {
+  return String(raw ?? '').replace(/\D/g, '').trim();
+}
+
 // Kiểm tra quyền Admin
 async function checkAdminAuth() {
   const cookieStore = await cookies();
@@ -16,7 +20,32 @@ async function checkAdminAuth() {
   }
 }
 
-// 1. POST: Xử lý Tạo đơn hàng mới từ Trang Checkout
+// Join addresses (khóa ngoại customer_id) với customers (c.id) theo SĐT khách vãng lai
+async function findCustomerIdByPhone(phoneDigits: string): Promise<string | null> {
+  if (!phoneDigits) return null;
+
+  const result = await db.execute({
+    sql: `
+      SELECT c.id AS customer_id
+      FROM addresses a
+      INNER JOIN customers c ON a.customer_id = c.id
+      WHERE a.customer_id IS NOT NULL
+        AND TRIM(a.customer_id) != ''
+        AND (
+          a.phone = ?
+          OR REPLACE(REPLACE(REPLACE(REPLACE(TRIM(a.phone), ' ', ''), '-', ''), '.', ''), '+', '') = ?
+        )
+      ORDER BY a.is_default DESC, a.rowid DESC
+      LIMIT 1
+    `,
+    args: [phoneDigits, phoneDigits],
+  });
+
+  const row: any = result.rows?.[0];
+  return row?.customer_id ? String(row.customer_id) : null;
+}
+
+// 1. POST: Xử lý Tạo đơn hàng mới từ Trang Checkout (chỉ cần SĐT & địa chỉ hợp lệ)
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -29,10 +58,22 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!customerId) {
+    const phoneDigits = normalizePhone(phone);
+    const cleanAddress = String(addressLine || '').trim();
+    const cleanName = String(fullName || '').trim();
+    const cleanCity = String(city || '').trim();
+
+    if (phoneDigits.length < 9) {
       return NextResponse.json(
-        { error: 'Chưa đăng nhập hoặc thiếu ID khách hàng.' },
-        { status: 401 }
+        { error: 'Số điện thoại không hợp lệ.' },
+        { status: 400 }
+      );
+    }
+
+    if (!cleanAddress) {
+      return NextResponse.json(
+        { error: 'Địa chỉ giao hàng không hợp lệ.' },
+        { status: 400 }
       );
     }
 
@@ -43,6 +84,13 @@ export async function POST(req: Request) {
       return sum + price * quantity;
     }, 0);
 
+    // Nếu không có customerId -> join addresses với customers theo SĐT để lấy customer_id tồn tại
+    let resolvedCustomerId = customerId ? String(customerId).trim() : '';
+    if (!resolvedCustomerId || resolvedCustomerId.startsWith('guest_')) {
+      const matchedCustomerId = await findCustomerIdByPhone(phoneDigits);
+      resolvedCustomerId = matchedCustomerId || `guest_${phoneDigits}`;
+    }
+
     const orderId = `DH-${Date.now()}`;
 
     // Lưu vào bảng orders
@@ -51,11 +99,11 @@ export async function POST(req: Request) {
             VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)`,
       args: [
         orderId,
-        customerId,
-        fullName || '',
-        phone || '',
-        addressLine || '',
-        city || '',
+        resolvedCustomerId,
+        cleanName,
+        phoneDigits,
+        cleanAddress,
+        cleanCity,
         totalAmount,
       ],
     });
@@ -89,7 +137,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json(
-      { success: true, orderId, message: 'Tạo đơn hàng thành công!' },
+      { success: true, orderId, customerId: resolvedCustomerId, message: 'Tạo đơn hàng thành công!' },
       { status: 200 }
     );
   } catch (error: any) {
@@ -101,7 +149,7 @@ export async function POST(req: Request) {
   }
 }
 
-// 2. GET: Lấy danh sách đơn hàng cho Admin (ĐÃ JOIN LẤY KHÁCH HÀNG & NGƯỜI NHẬN BÀI BẢN)
+// 2. GET: Lấy danh sách đơn hàng cho Admin
 export async function GET() {
   const isAdmin = await checkAdminAuth();
   if (!isAdmin) {
@@ -168,11 +216,9 @@ export async function GET() {
 
     const orders = ordersResult.rows.map((order: any) => ({
       id: order.id,
-      // TÀI KHOẢN KHÁCH HÀNG
-      customer_name: order.customer_name || 'Tài khoản không tên',
+      customer_name: order.customer_name || 'Khách đặt nhanh',
       customer_email: order.customer_email || '',
       customer_phone: order.customer_phone || '',
-      // NGƯỜI NHẬN HÀNG (Võ Tuyết Vân)
       recipient_name: order.recipient_name || 'Chưa có tên',
       recipient_phone: order.recipient_phone || '',
       total_price: Number(order.total_price) || 0,

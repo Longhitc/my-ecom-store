@@ -5,7 +5,7 @@ import LogoSquare from "components/logo-square";
 import MiniPlayer from "components/MiniPlayer";
 import { useAuth } from "context/auth-context";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import MobileMenu from "./mobile-menu";
 
@@ -183,26 +183,52 @@ interface NavbarProps {
 }
 
 export default function Navbar({ menu = [] }: NavbarProps) {
-  const { customer, logout } = useAuth();
+  const auth = useAuth() as any;
+  const customer = auth?.customer;
+  const logoutFn = auth?.logout || auth?.signOut;
+  const router = useRouter();
+
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [hoveredMenu, setHoveredMenu] = useState<string | null>(null);
   const [isMounted, setIsMounted] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
+  const userName: string =
+    customer?.name || customer?.full_name || customer?.fullName || customer?.username || '';
+  const isLoggedIn = Boolean(isMounted && customer && (customer?.id || userName));
+  const iconTargetHref = isLoggedIn ? '/account' : '/login';
+
+  const handleSignOut = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      if (typeof logoutFn === 'function') {
+        await logoutFn();
+      } else {
+        await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+      }
+      router.push('/login');
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
   return (
     <header
       suppressHydrationWarning
-      className="sticky top-0 z-[100] mb-2 w-full border-b border-neutral-200/80 bg-white shadow-[0_1px_6px_rgba(0,0,0,0.03)] dark:border-neutral-800/80 dark:bg-black sm:mb-3"
+      className="sticky top-0 z-[100] mb-2 w-full max-w-full overflow-x-clip border-b border-neutral-200/80 bg-white shadow-[0_1px_6px_rgba(0,0,0,0.03)] dark:border-neutral-800/80 dark:bg-black sm:mb-3"
     >
       <AdminMenu user={customer} isMounted={isMounted} />
 
-      <nav className="relative z-[100] flex min-h-[48px] w-full items-stretch justify-between gap-2 bg-white px-2.5 dark:bg-black sm:px-3">
+      <nav className="relative z-[100] flex min-h-[48px] w-full max-w-full items-center justify-between gap-2 bg-white px-2 dark:bg-black sm:px-3">
 
         {/* Cột Trái: Logo + Tên + Menu */}
-        <div className="flex shrink-0 items-stretch gap-2 lg:gap-3">
+        <div className="flex shrink-0 items-stretch gap-1 lg:gap-1.5">
           <div className="flex flex-none items-center md:hidden">
             <Suspense fallback={null}>
               <MobileMenu
@@ -226,7 +252,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
             className="flex shrink-0 items-center justify-center py-2"
           >
             <LogoSquare />
-            <div className="ml-1.5 hidden shrink-0 text-xs font-bold uppercase text-black dark:text-white xl:block">
+            <div className="ml-1.5 hidden shrink-0 whitespace-nowrap text-xs font-bold uppercase text-black dark:text-white xl:block">
               ĐẸP VÀ XINH SHOP
             </div>
           </Link>
@@ -258,7 +284,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
                         setOpenMenu(null);
                         setHoveredMenu(null);
                       }}
-                      className={`flex h-full items-center gap-1 whitespace-nowrap px-2 text-xs font-medium transition-colors lg:px-2.5 lg:text-sm ${
+                      className={`flex h-full items-center gap-0.5 whitespace-nowrap px-1.5 text-xs font-medium transition-colors xl:px-2 xl:text-sm ${
                         isHighlighted
                           ? 'bg-neutral-200 font-semibold text-black dark:bg-neutral-800 dark:text-white'
                           : 'bg-transparent text-neutral-700 hover:bg-neutral-200 hover:text-black dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white'
@@ -302,65 +328,70 @@ export default function Navbar({ menu = [] }: NavbarProps) {
           ) : null}
         </div>
 
-        {/* Khu vực giữa: MiniPlayer */}
-        <div className="ml-2 mr-3 hidden shrink-0 items-center justify-center py-2 md:flex lg:ml-4 lg:mr-5">
+        {/* Khu vực giữa: MiniPlayer tự co giãn vừa khoảng trống để không đẩy giỏ hàng */}
+        <div className="mx-2 hidden min-w-0 max-w-[240px] flex-1 items-center justify-center overflow-hidden py-2 lg:flex xl:max-w-[300px]">
           <MiniPlayer variant="desktop" />
         </div>
 
-        {/* Khu vực Mobile User */}
-        <div className="flex flex-1 items-center justify-center px-1 py-2 md:hidden">
-          {isMounted && customer ? (
-            <Link
-              href="/account"
-              className="truncate text-center text-xs font-semibold text-neutral-800 transition-colors hover:text-amber-500 dark:text-neutral-200"
-              title={customer.name}
-            >
-              {customer.name}
-            </Link>
-          ) : null}
-        </div>
+        {/* Khu vực Tên người dùng trên Mobile: chữ xanh dịu, không khung bọc */}
+        {isMounted && isLoggedIn && (
+          <div className="flex flex-1 items-center justify-center px-1 md:hidden">
+            <span className="truncate text-xs font-normal text-sky-700/90 dark:text-sky-300/85">
+              {userName || 'Tài khoản'}
+            </span>
+          </div>
+        )}
 
-        {/* Cột Phải: Giỏ hàng hiển thị trọn vẹn */}
-        <div className="flex shrink-0 items-center justify-end gap-1 py-2 text-xs sm:gap-1.5">
-          {!isMounted ? (
-            <div className="h-6 w-20" />
-          ) : customer ? (
-            <div className="flex items-center gap-1">
+        {/* Cột Phải: luôn giữ nguyên vị trí không bị đẩy tràn mép */}
+        <div className="flex shrink-0 items-center justify-end gap-1.5 py-2 pr-0.5">
+          {isMounted && (
+            isLoggedIn ? (
+              <div className="flex items-center gap-1.5">
+                <span className="hidden max-w-[105px] truncate text-xs font-normal text-sky-700/90 dark:text-sky-300/85 md:inline">
+                  {userName || 'Tài khoản'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  disabled={loggingOut}
+                  className="shrink-0 rounded-md bg-rose-50 px-2 py-1 text-xs font-normal text-rose-600 transition-colors hover:bg-rose-100 disabled:opacity-50 dark:bg-rose-950/50 dark:text-rose-400 dark:hover:bg-rose-950 cursor-pointer"
+                >
+                  {loggingOut ? '...' : 'Thoát'}
+                </button>
+              </div>
+            ) : (
               <Link
-                href="/account"
-                className="hidden max-w-[84px] truncate whitespace-nowrap text-xs font-medium text-neutral-800 transition-colors hover:text-amber-500 dark:text-neutral-200 md:inline-block"
-                title={customer.name}
+                href="/login"
+                className="shrink-0 whitespace-nowrap text-xs font-normal text-sky-700/90 transition-colors hover:text-sky-800 dark:text-sky-300/85 dark:hover:text-sky-200"
               >
-                {customer.name}
-              </Link>
-              <button
-                onClick={logout}
-                className="rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] font-medium text-red-600 transition-colors hover:bg-red-500/20 dark:bg-red-500/20 dark:text-red-400"
-              >
-                Thoát
-              </button>
-            </div>
-          ) : (
-            <>
-              <Link href="/register" className="whitespace-nowrap text-xs text-neutral-700 hover:text-black dark:text-neutral-300 dark:hover:text-white">
-                Đăng ký
-              </Link>
-              <span className="text-neutral-300 dark:text-neutral-700">|</span>
-              <Link href="/login" className="whitespace-nowrap text-xs text-neutral-700 hover:text-black dark:text-neutral-300 dark:hover:text-white">
                 Đăng nhập
               </Link>
-            </>
+            )
           )}
+
           <Link
-            href="/account"
-            className="flex h-7 w-7 items-center justify-center rounded-md border border-neutral-200 text-black transition-colors hover:bg-neutral-100 dark:border-neutral-800 dark:text-white dark:hover:bg-neutral-800"
-            title="Tài khoản"
+            href={iconTargetHref}
+            title={isLoggedIn ? 'Thông tin tài khoản' : 'Đăng nhập'}
+            aria-label={isLoggedIn ? 'Thông tin tài khoản' : 'Đăng nhập'}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-neutral-200 text-neutral-600 transition-colors hover:border-neutral-300 hover:bg-neutral-100 hover:text-black dark:border-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-white"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="h-3.5 w-3.5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+              strokeWidth="1.6"
+              stroke="currentColor"
+              className="h-4 w-4"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
+              />
             </svg>
           </Link>
-          <div className="origin-right scale-90 shrink-0">
+
+          <div className="flex shrink-0 items-center">
             <OpenCart />
           </div>
         </div>
@@ -368,7 +399,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
 
       {/* Dải MiniPlayer dưới thanh điều hướng trên Mobile khi đang phát nhạc */}
       {isMounted && (
-        <div className="border-t border-neutral-100 px-3 py-1.5 dark:border-neutral-900 md:hidden">
+        <div className="border-t border-neutral-100 px-3 py-1.5 dark:border-neutral-900 lg:hidden">
           <MiniPlayer variant="mobile" />
         </div>
       )}
