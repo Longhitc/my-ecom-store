@@ -97,9 +97,10 @@ export default function CategoryTree() {
 
   const categories = useMemo(() => buildCategoryTree(rawMenus), [rawMenus]);
 
-  if (currentPath === '/search') {
+  if (currentPath === '/search' || currentPath === '/promotions') {
     const homeMenu = categories.find((cat) => normalizePath(cat.path) === '/search');
     const homeTitle = homeMenu?.title || 'Trang Chủ';
+    const isPromotionsActive = currentPath === '/promotions';
 
     return (
       <div className="order-first w-full flex-none md:w-[200px]">
@@ -119,9 +120,25 @@ export default function CategoryTree() {
               <li>
                 <Link
                   href="/search"
-                  className="block text-xs font-medium text-neutral-300 hover:text-amber-200 transition-colors"
+                  className={`block text-xs transition-colors ${
+                    !isPromotionsActive
+                      ? 'font-bold text-amber-300'
+                      : 'font-medium text-neutral-300 hover:text-amber-200'
+                  }`}
                 >
                   • Tất cả sản phẩm
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/promotions"
+                  className={`block text-xs transition-colors ${
+                    isPromotionsActive
+                      ? 'font-bold text-amber-300'
+                      : 'font-medium text-neutral-300 hover:text-amber-200'
+                  }`}
+                >
+                  • Khuyến Mãi
                 </Link>
               </li>
             </ul>
@@ -144,7 +161,7 @@ export default function CategoryTree() {
 
   return (
     <div className="order-first w-full flex-none md:w-[200px]">
-      <div className="w-full rounded-xl border border-neutral-800 bg-neutral-900/60 p-2.5">
+      <div className="w-full rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
         <h3 className="mb-1.5 sm:mb-3 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
           Danh mục đang xem
         </h3>

@@ -3,10 +3,8 @@ import { db } from 'lib/turso';
 import Link from 'next/link';
 import HomeHeroSlider from './HomeHeroSlider';
 
-// Cấu hình ISR: Cache trang trong 60 giây để giảm tải cực lớn cho Turso DB, không bị tăng rows read phi mã
 export const revalidate = 3600;
 
-// Hàm fetch danh sách sản phẩm đang khuyến mãi (Lọc chuẩn xác theo giờ Việt Nam)
 async function getPromoProducts() {
   try {
     const nowVn = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).replace(" ", "T");
@@ -48,14 +46,12 @@ async function getPromoProducts() {
   }
 }
 
-// Hàm fetch sản phẩm nổi bật (Tối ưu hóa điều kiện loại trừ ID an toàn và chuẩn xác)
 async function getFeaturedProducts(excludeIds: string[]) {
   try {
     let sql = `SELECT * FROM products WHERE 1=1`;
     const args: any[] = [];
 
     if (excludeIds.length > 0) {
-      // Dùng placeholders (?) thay vì nối chuỗi trực tiếp để bảo mật và tối ưu execution plan
       const placeholders = excludeIds.map(() => '?').join(',');
       sql += ` AND id NOT IN (${placeholders})`;
       args.push(...excludeIds);
@@ -98,7 +94,7 @@ export default async function HomePage() {
               <h2 className="text-sm font-bold text-neutral-800 dark:text-white flex items-center gap-1.5">
                 🔥 Khuyến Mãi Hot
               </h2>
-              <Link href="/search" className="text-xs text-blue-600 hover:underline font-semibold">
+              <Link href="/promotions" className="text-xs text-blue-600 hover:underline font-semibold">
                 Xem tất cả →
               </Link>
             </div>
@@ -198,7 +194,6 @@ export default async function HomePage() {
         )}
       </section>
 
-      {/* Component tự động quét và cập nhật Service Worker ngầm cho khách hàng */}
       <ServiceWorkerUpdater />
     </div>
   );
