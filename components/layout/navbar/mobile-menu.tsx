@@ -121,7 +121,7 @@ export default function MobileMenu({ menu, isAdmin = false }: MobileMenuProps) {
                         <div className="flex items-center justify-between p-3.5">
                           <Link
                             href={item.path}
-                            prefetch={true}
+                            prefetch={false}
                             onClick={closeMobileMenu}
                             className="flex flex-1 items-center gap-3.5 text-sm font-semibold text-neutral-800 transition-colors hover:text-amber-500 dark:text-neutral-100"
                           >
@@ -157,7 +157,7 @@ export default function MobileMenu({ menu, isAdmin = false }: MobileMenuProps) {
                               <li key={subItem.title}>
                                 <Link
                                   href={subItem.path}
-                                  prefetch={true}
+                                  prefetch={false}
                                   onClick={closeMobileMenu}
                                   className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-amber-500 dark:text-neutral-400 dark:hover:bg-neutral-800/60 dark:hover:text-amber-400"
                                 >

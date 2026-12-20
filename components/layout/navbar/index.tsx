@@ -248,7 +248,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
 
           <Link
             href="/"
-            prefetch={true}
+            prefetch={false}
             className="flex shrink-0 items-center justify-center py-2"
           >
             <LogoSquare />
@@ -279,7 +279,7 @@ export default function Navbar({ menu = [] }: NavbarProps) {
                   >
                     <Link
                       href={item.path}
-                      prefetch={true}
+                      prefetch={false}
                       onClick={() => {
                         setOpenMenu(null);
                         setHoveredMenu(null);
