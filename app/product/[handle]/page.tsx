@@ -8,18 +8,43 @@ export const revalidate = 3600;
 const BASE_URL = 'https://depvaxinhshop.com';
 const DEFAULT_OG_IMAGE = `${BASE_URL}/logo.png`;
 
-async function getProductForMetadata(handle: string) {
+interface ProductMetadataRow {
+  id: string | number;
+  handle?: string | null;
+  title?: string | null;
+  description?: string | null;
+  featured_image_url?: string | null;
+  featured_image_alt?: string | null;
+}
+
+async function getProductForMetadata(handle: string): Promise<ProductMetadataRow | null> {
   try {
-    const result = await db.execute({
+    // Ưu tiên khớp exact handle trước để tận dụng index, chỉ fallback sang id nếu cần
+    const byHandle = await db.execute({
       sql: `
         SELECT id, handle, title, description, featured_image_url, featured_image_alt
         FROM products
-        WHERE handle = ? OR id = ?
+        WHERE handle = ?
         LIMIT 1
       `,
-      args: [handle, handle],
+      args: [handle],
     });
-    return result.rows[0] || null;
+
+    if (byHandle.rows[0]) {
+      return byHandle.rows[0] as unknown as ProductMetadataRow;
+    }
+
+    const byId = await db.execute({
+      sql: `
+        SELECT id, handle, title, description, featured_image_url, featured_image_alt
+        FROM products
+        WHERE id = ?
+        LIMIT 1
+      `,
+      args: [handle],
+    });
+
+    return (byId.rows[0] as unknown as ProductMetadataRow) || null;
   } catch (error) {
     console.error('Lỗi lấy metadata sản phẩm:', error);
     return null;
@@ -48,8 +73,8 @@ export async function generateMetadata({
 }: {
   params: Promise<{ handle: string }>;
 }): Promise<Metadata> {
-  const resolvedParams = await params;
-  const product: any = await getProductForMetadata(resolvedParams.handle);
+  const { handle } = await params;
+  const product = await getProductForMetadata(handle);
 
   if (!product) {
     return {
@@ -59,7 +84,7 @@ export async function generateMetadata({
       openGraph: {
         title: 'Sản phẩm | Đẹp và Xinh Shop',
         description: 'Hệ thống thời trang và giày dép, phụ kiện',
-        url: `${BASE_URL}/product/${resolvedParams.handle}`,
+        url: `${BASE_URL}/product/${handle}`,
         siteName: 'Đẹp và Xinh Shop',
         locale: 'vi_VN',
         type: 'website',
@@ -69,9 +94,7 @@ export async function generateMetadata({
   }
 
   const title = String(product.title || product.featured_image_alt || 'Sản phẩm mới').trim();
-  const rawDescription = String(product.description || '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const rawDescription = String(product.description || '').replace(/\s+/g, ' ').trim();
   const description =
     rawDescription.length > 0
       ? rawDescription.slice(0, 160)
@@ -79,7 +102,7 @@ export async function generateMetadata({
 
   const normalizedImg = normalizeImageUrl(product.featured_image_url);
   const imageUrl = normalizedImg || DEFAULT_OG_IMAGE;
-  const productHandle = String(product.handle || product.id || resolvedParams.handle);
+  const productHandle = String(product.handle || product.id || handle);
   const productUrl = `${BASE_URL}/product/${productHandle}`;
 
   return {
@@ -119,6 +142,6 @@ export default async function ProductPage({
 }: {
   params: Promise<{ handle: string }>;
 }) {
-  const resolvedParams = await params;
-  return <ProductDetailClient handle={resolvedParams.handle} />;
+  const { handle } = await params;
+  return <ProductDetailClient handle={handle} />;
 }

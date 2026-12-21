@@ -2,7 +2,7 @@
 
 import { useCart } from 'context/CartContext';
 import { useRouter } from 'next/navigation';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 interface CustomerSession {
   id?: string | number;
@@ -10,19 +10,28 @@ interface CustomerSession {
   fullName?: string;
   full_name?: string;
   email?: string;
-  admin?: any;
+  admin?: unknown;
+}
+
+interface ReviewItem {
+  id: string | number;
+  name: string;
+  date: string;
+  rating?: number;
+  comment: string;
 }
 
 const AUTH_CACHE_KEY = 'shop_auth_me_v1';
-const AUTH_TTL_MS = 5 * 60 * 1000; // 5 phút
+const AUTH_TTL_MS = 5 * 60 * 1000;
 
 const PRODUCTS_LIST_CACHE_KEY = 'shop_admin_products_list_v1';
 const PRODUCTS_LIST_TTL_MS = 5 * 60 * 1000;
-
 const PRODUCT_DETAIL_TTL_MS = 5 * 60 * 1000;
 
 const PROMOS_CACHE_KEY = 'shop_admin_promotions_v1';
 const PROMOS_TTL_MS = 5 * 60 * 1000;
+
+const normalizeText = (str: unknown) => String(str || '').trim().toLowerCase();
 
 function readCache<T>(key: string, ttlMs: number): T | null {
   if (typeof window === 'undefined') return null;
@@ -30,7 +39,11 @@ function readCache<T>(key: string, ttlMs: number): T | null {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { savedAt?: number; data?: T };
-    if (typeof parsed.savedAt === 'number' && Date.now() - parsed.savedAt < ttlMs && parsed.data !== undefined) {
+    if (
+      typeof parsed.savedAt === 'number' &&
+      Date.now() - parsed.savedAt < ttlMs &&
+      parsed.data !== undefined
+    ) {
       return parsed.data;
     }
   } catch {}
@@ -42,6 +55,20 @@ function writeCache<T>(key: string, data: T): void {
   try {
     sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data }));
   } catch {}
+}
+
+function getOrCreateClientUuid(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    let uuid = localStorage.getItem('shop_client_uuid');
+    if (!uuid) {
+      uuid = 'client_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem('shop_client_uuid', uuid);
+    }
+    return uuid;
+  } catch {
+    return '';
+  }
 }
 
 export default function ProductDetailClient({ handle }: { handle: string }) {
@@ -61,27 +88,22 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
 
   const [isLiked, setIsLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
-  const [reviews, setReviews] = useState<any[]>([]);
-  const [newReview, setNewReview] = useState({ name: "", rating: 5, comment: "" });
+  const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const [newReview, setNewReview] = useState({ name: '', rating: 5, comment: '' });
   const [submittingReview, setSubmittingReview] = useState(false);
 
   const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
     if (typeof window !== 'undefined' && window.history.length > 1) {
       router.back();
     } else {
       router.push('/');
     }
-  };
+  }, [router]);
 
   useEffect(() => {
-    let uuid = localStorage.getItem('shop_client_uuid');
-    if (!uuid) {
-      uuid = 'client_' + Math.random().toString(36).substring(2) + Date.now().toString(36);
-      localStorage.setItem('shop_client_uuid', uuid);
-    }
-    setClientUuid(uuid);
+    setClientUuid(getOrCreateClientUuid());
   }, []);
 
   useEffect(() => {
@@ -117,11 +139,9 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
           applyCustomer(customer);
         }
       } catch (err) {
-        console.error("Lỗi kiểm tra phiên đăng nhập:", err);
+        console.error('Lỗi kiểm tra phiên đăng nhập:', err);
       } finally {
-        if (isMounted) {
-          setCheckingAuth(false);
-        }
+        if (isMounted) setCheckingAuth(false);
       }
     }
 
@@ -173,16 +193,17 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
           }
         }
 
-        if (isMounted) {
-          setProduct(targetProduct);
-        }
+        if (!isMounted) return;
+        setProduct(targetProduct);
 
-        const uuid = localStorage.getItem('shop_client_uuid') || '';
+        const uuid = clientUuid || getOrCreateClientUuid();
         const cachedPromos = readCache<any[]>(PROMOS_CACHE_KEY, PROMOS_TTL_MS);
 
         const interactionPromise = targetProduct?.id
           ? fetch(
-              `/api/products/interaction?product_id=${targetProduct.id}&client_uuid=${encodeURIComponent(uuid)}`
+              `/api/products/interaction?product_id=${encodeURIComponent(
+                String(targetProduct.id)
+              )}&client_uuid=${encodeURIComponent(uuid)}`
             )
               .then((r) => (r.ok ? r.json() : null))
               .catch(() => null)
@@ -193,18 +214,17 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
           : fetch('/api/admin/promotions')
               .then((r) => (r.ok ? r.json() : null))
               .catch((e) => {
-                console.error("Lỗi khi tải danh sách khuyến mãi:", e);
+                console.error('Lỗi khi tải danh sách khuyến mãi:', e);
                 return null;
               });
 
         const [interactionData, promoData] = await Promise.all([interactionPromise, promosPromise]);
-
         if (!isMounted) return;
 
         if (interactionData?.success) {
-          setLikeCount(interactionData.likesCount);
-          setIsLiked(interactionData.isLiked);
-          setReviews(interactionData.reviews);
+          setLikeCount(Number(interactionData.likesCount || 0));
+          setIsLiked(Boolean(interactionData.isLiked));
+          setReviews(Array.isArray(interactionData.reviews) ? interactionData.reviews : []);
         }
 
         const allPromos = Array.isArray(promoData?.promotions) ? promoData.promotions : [];
@@ -213,8 +233,8 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
         }
 
         const nowVn = new Date()
-          .toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
-          .replace(" ", "T");
+          .toLocaleString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
+          .replace(' ', 'T');
 
         const validPromos = allPromos.filter((p: any) => {
           const isActive = p.status === 'active';
@@ -225,11 +245,9 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
 
         setPromotionsList(validPromos);
       } catch (err) {
-        console.error("Lỗi khi tải sản phẩm:", err);
+        console.error('Lỗi khi tải sản phẩm:', err);
       } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
+        if (isMounted) setLoading(false);
       }
     }
 
@@ -237,79 +255,87 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
     return () => {
       isMounted = false;
     };
-  }, [handle]);
+  }, [handle, clientUuid]);
 
-  const validImages: string[] = [];
-  if (product) {
+  const validImages = useMemo<string[]>(() => {
+    if (!product) return [];
+    const list: string[] = [];
     if (Array.isArray(product.images)) {
-      product.images.forEach((img: string) => {
+      for (const img of product.images) {
         if (typeof img === 'string' && img.trim().length > 0) {
-          validImages.push(img.trim());
+          list.push(img.trim());
         }
-      });
+      }
     }
     const featImg = product.featured_image_url || product.featuredImage?.url;
-    if (validImages.length === 0 && featImg && typeof featImg === 'string' && featImg.trim().length > 0) {
-      validImages.push(featImg.trim());
+    if (list.length === 0 && typeof featImg === 'string' && featImg.trim().length > 0) {
+      list.push(featImg.trim());
     }
-  }
+    return list;
+  }, [product]);
 
-  const activeImageIndex = selectedImage ? validImages.indexOf(selectedImage) : 0;
-  const currentIndex = activeImageIndex >= 0 ? activeImageIndex : 0;
+  const currentIndex = useMemo(() => {
+    if (!selectedImage || validImages.length === 0) return 0;
+    const idx = validImages.indexOf(selectedImage);
+    return idx >= 0 ? idx : 0;
+  }, [selectedImage, validImages]);
 
-  const handleSelectImageByIndex = (nextIndex: number) => {
-    if (validImages.length === 0) return;
-    const wrappedIndex = (nextIndex + validImages.length) % validImages.length;
-    const nextImg = validImages[wrappedIndex];
-    if (nextImg) {
-      setSelectedImage(nextImg);
-      thumbRefs.current[wrappedIndex]?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-        inline: 'center',
-      });
-    }
-  };
+  const handleSelectImageByIndex = useCallback(
+    (nextIndex: number) => {
+      if (validImages.length === 0) return;
+      const wrappedIndex = (nextIndex + validImages.length) % validImages.length;
+      const nextImg = validImages[wrappedIndex];
+      if (nextImg) {
+        setSelectedImage(nextImg);
+        thumbRefs.current[wrappedIndex]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+          inline: 'center',
+        });
+      }
+    },
+    [validImages]
+  );
 
-  const handlePrevImage = () => {
-    handleSelectImageByIndex(currentIndex - 1);
-  };
-
-  const handleNextImage = () => {
-    handleSelectImageByIndex(currentIndex + 1);
-  };
-
-  const computedOptions = React.useMemo(() => {
+  const computedOptions = useMemo(() => {
     if (!product) return [];
-    if (product.options && product.options.length > 0) return product.options;
+    if (Array.isArray(product.options) && product.options.length > 0) return product.options;
 
-    if (product.variants && Array.isArray(product.variants)) {
+    if (Array.isArray(product.variants)) {
       const optionMap: Record<string, Set<string>> = {};
 
-      product.variants.forEach((v: any) => {
-        if (v.selectedOptions && Array.isArray(v.selectedOptions)) {
-          v.selectedOptions.forEach((so: any) => {
-            if (so && so.name && so.value) {
+      for (const v of product.variants) {
+        if (Array.isArray(v.selectedOptions)) {
+          for (const so of v.selectedOptions) {
+            if (so?.name && so?.value) {
               const optName = String(so.name);
-              if (!optionMap[optName]) {
-                optionMap[optName] = new Set<string>();
-              }
+              if (!optionMap[optName]) optionMap[optName] = new Set<string>();
               optionMap[optName].add(String(so.value));
             }
-          });
+          }
         } else if (v.title && v.title !== 'Mặc định') {
-          const parts = v.title.split('/').map((s: string) => s.trim());
+          const parts = String(v.title)
+            .split('/')
+            .map((s) => s.trim())
+            .filter(Boolean);
+
           if (parts.length === 2) {
-            if (!optionMap['Màu sắc']) optionMap['Màu sắc'] = new Set<string>();
-            if (!optionMap['Size']) optionMap['Size'] = new Set<string>();
-            optionMap['Màu sắc'].add(parts[0]);
-            optionMap['Size'].add(parts[1]);
+            const [color, size] = parts;
+            if (color && size) {
+              if (!optionMap['Màu sắc']) optionMap['Màu sắc'] = new Set<string>();
+              if (!optionMap['Size']) optionMap['Size'] = new Set<string>();
+              optionMap['Màu sắc'].add(color);
+              optionMap['Size'].add(size);
+            }
           } else if (parts.length === 1) {
-            if (!optionMap['Phân loại']) optionMap['Phân loại'] = new Set<string>();
-            optionMap['Phân loại'].add(parts[0]);
+            const [category] = parts;
+            if (category) {
+              if (!optionMap['Phân loại']) optionMap['Phân loại'] = new Set<string>();
+              optionMap['Phân loại'].add(category);
+            }
           }
         }
-      });
+      }
 
       return Object.keys(optionMap).map((key, idx) => ({
         id: String(idx + 1),
@@ -322,19 +348,86 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   }, [product]);
 
   useEffect(() => {
-    if (product) {
-      const initialImg = validImages[0] || null;
-      setSelectedImage(initialImg);
+    if (!product) return;
+    setSelectedImage(validImages[0] || null);
 
-      const initial: Record<string, string> = {};
-      if (computedOptions.length > 0) {
-        computedOptions.forEach((opt: any) => {
-          initial[opt.name] = opt.values[0] || '';
-        });
-      }
-      setSelectedOptions(initial);
+    const initial: Record<string, string> = {};
+    for (const opt of computedOptions) {
+      initial[opt.name] = opt.values?.[0] || '';
     }
-  }, [product?.id, computedOptions]);
+    setSelectedOptions(initial);
+    setQuantity(1);
+  }, [product?.id, computedOptions, validImages]);
+
+  const selectedVariant = useMemo(() => {
+    if (!product?.variants?.length) return undefined;
+
+    const matched = product.variants.find((variant: any) => {
+      if (Array.isArray(variant.selectedOptions)) {
+        return variant.selectedOptions.every(
+          (sel: any) => normalizeText(sel.value) === normalizeText(selectedOptions[sel.name])
+        );
+      }
+
+      if (variant.title) {
+        const selectedVals = Object.values(selectedOptions).map(normalizeText);
+        const titleParts = String(variant.title).split('/').map(normalizeText);
+        return selectedVals.every((val) => titleParts.includes(val));
+      }
+
+      return false;
+    });
+
+    return matched || product.variants[0];
+  }, [product?.variants, selectedOptions]);
+
+  const stockQuantity = Number(
+    selectedVariant?.quantity_available ??
+      selectedVariant?.quantityAvailable ??
+      selectedVariant?.inventory_quantity ??
+      selectedVariant?.quantity ??
+      selectedVariant?.stock ??
+      product?.stock ??
+      0
+  );
+
+  const isAvailable = stockQuantity > 0;
+  const originalPrice = Number(
+    selectedVariant?.amount ?? selectedVariant?.price ?? product?.price ?? 0
+  );
+
+  const activePromoItem = useMemo(() => {
+    if (promotionsList.length === 0 || !product) return null;
+    if (selectedVariant?.id) {
+      const byVariant = promotionsList.find(
+        (item: any) =>
+          String(item.product_id) === String(product.id) &&
+          String(item.variant_id) === String(selectedVariant.id)
+      );
+      if (byVariant) return byVariant;
+    }
+    return (
+      promotionsList.find((item: any) => String(item.product_id) === String(product.id)) || null
+    );
+  }, [promotionsList, product, selectedVariant?.id]);
+
+  const rawPromoPrice = activePromoItem?.promo_price ? Number(activePromoItem.promo_price) : null;
+  const promoPrice = rawPromoPrice !== null ? Math.ceil(rawPromoPrice / 1000) * 1000 : null;
+  const finalPrice = promoPrice !== null && promoPrice < originalPrice ? promoPrice : originalPrice;
+  const hasDiscount = promoPrice !== null && promoPrice < originalPrice;
+
+  const averageRating = useMemo(() => {
+    if (reviews.length === 0) return '5.0';
+    const sum = reviews.reduce((acc, r) => acc + Number(r.rating || 0), 0);
+    return (sum / reviews.length).toFixed(1);
+  }, [reviews]);
+
+  const reviewerName =
+    currentUser?.fullName ||
+    currentUser?.full_name ||
+    currentUser?.name ||
+    currentUser?.email ||
+    newReview.name.trim();
 
   const backButton3D = (
     <button
@@ -377,60 +470,6 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
     );
   }
 
-  const normalize = (str: any) => String(str || '').trim().toLowerCase();
-
-  const selectedVariant = product.variants?.find((variant: any) => {
-    if (variant.selectedOptions && Array.isArray(variant.selectedOptions)) {
-      return variant.selectedOptions.every((sel: any) => {
-        const userSelectedVal = selectedOptions[sel.name];
-        return normalize(sel.value) === normalize(userSelectedVal);
-      });
-    }
-
-    if (variant.title) {
-      const selectedVals = Object.values(selectedOptions).map(normalize);
-      const titleParts = variant.title.split('/').map(normalize);
-      return selectedVals.every((val) => titleParts.includes(val));
-    }
-
-    return false;
-  }) || product.variants?.[0];
-
-  const stockQuantity = Number(
-    selectedVariant?.quantity_available ??
-    selectedVariant?.quantityAvailable ??
-    selectedVariant?.inventory_quantity ??
-    selectedVariant?.quantity ??
-    selectedVariant?.stock ??
-    product.stock ??
-    0
-  );
-
-  const isAvailable = stockQuantity > 0;
-  const originalPrice = Number(selectedVariant?.amount ?? selectedVariant?.price ?? product.price ?? 0);
-
-  let activePromoItem = null;
-  if (promotionsList.length > 0 && product) {
-    if (selectedVariant?.id) {
-      activePromoItem = promotionsList.find(
-        (item: any) =>
-          String(item.product_id) === String(product.id) &&
-          String(item.variant_id) === String(selectedVariant.id)
-      );
-    }
-    if (!activePromoItem) {
-      activePromoItem = promotionsList.find(
-        (item: any) => String(item.product_id) === String(product.id)
-      );
-    }
-  }
-
-  const rawPromoPrice = activePromoItem?.promo_price ? Number(activePromoItem.promo_price) : null;
-  const promoPrice = rawPromoPrice !== null ? Math.ceil(rawPromoPrice / 1000) * 1000 : null;
-
-  const finalPrice = promoPrice !== null && promoPrice < originalPrice ? promoPrice : originalPrice;
-  const hasDiscount = promoPrice !== null && promoPrice < originalPrice;
-
   const handleOptionChange = (optionName: string, value: string) => {
     setSelectedOptions((prev) => ({
       ...prev,
@@ -444,11 +483,17 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
     addToCart({
       id: selectedVariant ? `${product.id}-${selectedVariant.id}` : product.id,
       handle: product.handle,
-      title: `${product.title} ${selectedVariant?.title ? `(${selectedVariant.title})` : ''} ${!isAvailable ? '[Hàng Đặt Trước]' : ''}`,
+      title: `${product.title} ${selectedVariant?.title ? `(${selectedVariant.title})` : ''} ${
+        !isAvailable ? '[Hàng Đặt Trước]' : ''
+      }`,
       price: Number(finalPrice),
       imageUrl: selectedImage || '',
       size: selectedOptions['Size'] || 'Mặc định',
-      style: selectedOptions['Màu sắc'] || selectedOptions['Loại'] || selectedOptions['Phân loại'] || 'Mặc định',
+      style:
+        selectedOptions['Màu sắc'] ||
+        selectedOptions['Loại'] ||
+        selectedOptions['Phân loại'] ||
+        'Mặc định',
       quantity,
     });
 
@@ -456,7 +501,8 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   };
 
   const handleToggleLike = async () => {
-    if (!clientUuid || !product?.id) return;
+    const uuid = clientUuid || getOrCreateClientUuid();
+    if (!uuid || !product?.id) return;
     try {
       const res = await fetch('/api/products/interaction', {
         method: 'POST',
@@ -464,42 +510,31 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
         body: JSON.stringify({
           action: 'LIKE',
           productId: product.id,
-          clientUuid
-        })
+          clientUuid: uuid,
+        }),
       });
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
-          setIsLiked(data.isLiked);
-          setLikeCount(data.likesCount);
+          setIsLiked(Boolean(data.isLiked));
+          setLikeCount(Number(data.likesCount || 0));
         }
       }
     } catch (err) {
-      console.error("Lỗi khi thích sản phẩm:", err);
+      console.error('Lỗi khi thích sản phẩm:', err);
     }
   };
-
-  const averageRating = reviews.length > 0
-    ? (reviews.reduce((acc, r) => acc + Number(r.rating || 0), 0) / reviews.length).toFixed(1)
-    : "5.0";
-
-  const reviewerName =
-    currentUser?.fullName ||
-    currentUser?.full_name ||
-    currentUser?.name ||
-    currentUser?.email ||
-    newReview.name.trim();
 
   const handleAddReview = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!currentUser) {
-      alert("Vui lòng đăng nhập để đánh giá sản phẩm.");
+      alert('Vui lòng đăng nhập để đánh giá sản phẩm.');
       return;
     }
 
     if (!newReview.comment.trim()) {
-      alert("Vui lòng nhập nội dung đánh giá!");
+      alert('Vui lòng nhập nội dung đánh giá!');
       return;
     }
 
@@ -514,27 +549,27 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
           customerId: currentUser.id,
           customerName: reviewerName || 'Khách hàng',
           rating: newReview.rating,
-          comment: newReview.comment.trim()
-        })
+          comment: newReview.comment.trim(),
+        }),
       });
 
       const data = await res.json().catch(() => ({}));
 
       if (res.status === 401) {
-        alert(data.error || "Vui lòng đăng nhập để đánh giá sản phẩm.");
+        alert(data.error || 'Vui lòng đăng nhập để đánh giá sản phẩm.');
         return;
       }
 
       if (res.ok && data.success) {
-        setReviews(data.reviews);
-        setNewReview((prev) => ({ ...prev, rating: 5, comment: "" }));
-        alert("Cảm ơn bạn đã đánh giá sản phẩm!");
+        setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+        setNewReview((prev) => ({ ...prev, rating: 5, comment: '' }));
+        alert('Cảm ơn bạn đã đánh giá sản phẩm!');
       } else {
-        alert(data.error || "Gửi đánh giá thất bại!");
+        alert(data.error || 'Gửi đánh giá thất bại!');
       }
     } catch (err) {
-      console.error("Lỗi khi gửi đánh giá:", err);
-      alert("Lỗi kết nối máy chủ!");
+      console.error('Lỗi khi gửi đánh giá:', err);
+      alert('Lỗi kết nối máy chủ!');
     } finally {
       setSubmittingReview(false);
     }
@@ -546,7 +581,9 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
 
       <div className="space-y-2">
         <div className="flex items-center gap-2.5 px-3 py-2 bg-neutral-50 dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-800">
-          <span className="text-lg sm:text-xl font-extrabold text-amber-500 leading-none">{averageRating}</span>
+          <span className="text-lg sm:text-xl font-extrabold text-amber-500 leading-none">
+            {averageRating}
+          </span>
           <div className="leading-tight">
             <div className="flex text-amber-400 text-xs">★★★★★</div>
             <span className="text-[11px] sm:text-xs text-neutral-600 dark:text-neutral-300">
@@ -564,7 +601,10 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
             Vui lòng đăng nhập để đánh giá sản phẩm.
           </div>
         ) : (
-          <form onSubmit={handleAddReview} className="space-y-2 bg-neutral-50 dark:bg-neutral-900 p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800">
+          <form
+            onSubmit={handleAddReview}
+            className="space-y-2 bg-neutral-50 dark:bg-neutral-900 p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800"
+          >
             <h3 className="font-semibold text-[11px] uppercase tracking-wide text-neutral-700 dark:text-neutral-200">
               Gửi đánh giá của bạn
             </h3>
@@ -616,13 +656,17 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
           </div>
         ) : (
           reviews.map((rev) => (
-            <div key={rev.id} className="p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 space-y-1 bg-white dark:bg-neutral-950">
+            <div
+              key={rev.id}
+              className="p-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 space-y-1 bg-white dark:bg-neutral-950"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-xs">{rev.name}</span>
                 <span className="text-[11px] text-neutral-500 dark:text-neutral-400">{rev.date}</span>
               </div>
               <div className="text-amber-400 text-xs">
-                {"★".repeat(Number(rev.rating || 5))}{"☆".repeat(5 - Number(rev.rating || 5))}
+                {'★'.repeat(Number(rev.rating || 5))}
+                {'☆'.repeat(5 - Number(rev.rating || 5))}
               </div>
               <p className="text-xs text-neutral-700 dark:text-neutral-200">{rev.comment}</p>
             </div>
@@ -648,7 +692,9 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
             <div className="group/gallery relative flex justify-center bg-neutral-100 dark:bg-neutral-900 rounded-lg p-4 border border-neutral-200 dark:border-neutral-800 min-h-[320px] items-center">
               {hasDiscount && (
                 <span className="absolute top-3 left-3 z-10 rounded bg-red-600 px-2.5 py-1 text-xs sm:text-sm font-bold text-white shadow">
-                  {activePromoItem?.discount_type === 'percent' ? `-${activePromoItem.discount_value}%` : `-${Number(activePromoItem?.discount_value || 0).toLocaleString('vi-VN')}đ`}
+                  {activePromoItem?.discount_type === 'percent'
+                    ? `-${activePromoItem.discount_value}%`
+                    : `-${Number(activePromoItem?.discount_value || 0).toLocaleString('vi-VN')}đ`}
                 </span>
               )}
 
@@ -662,17 +708,20 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
                 <img
                   src={selectedImage}
                   alt={product.title}
+                  decoding="async"
                   className="max-h-[420px] w-full object-contain rounded transition-all duration-300"
                 />
               ) : (
-                <div className="text-neutral-600 dark:text-neutral-300 text-sm sm:text-base font-medium">Chưa có ảnh sản phẩm</div>
+                <div className="text-neutral-600 dark:text-neutral-300 text-sm sm:text-base font-medium">
+                  Chưa có ảnh sản phẩm
+                </div>
               )}
 
               {validImages.length > 1 && (
                 <>
                   <button
                     type="button"
-                    onClick={handlePrevImage}
+                    onClick={() => handleSelectImageByIndex(currentIndex - 1)}
                     aria-label="Ảnh trước"
                     className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 dark:bg-neutral-800/90 text-neutral-900 dark:text-white shadow-md border border-neutral-200 dark:border-neutral-700 hover:bg-white dark:hover:bg-neutral-700 transition cursor-pointer"
                   >
@@ -683,7 +732,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
 
                   <button
                     type="button"
-                    onClick={handleNextImage}
+                    onClick={() => handleSelectImageByIndex(currentIndex + 1)}
                     aria-label="Ảnh tiếp theo"
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 dark:bg-neutral-800/90 text-neutral-900 dark:text-white shadow-md border border-neutral-200 dark:border-neutral-700 hover:bg-white dark:hover:bg-neutral-700 transition cursor-pointer"
                   >
@@ -705,7 +754,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
                     }}
                     type="button"
                     onClick={() => handleSelectImageByIndex(index)}
-                    className={`relative flex-shrink-0 w-13 h-13 rounded-lg border-2 p-1 bg-neutral-100 dark:bg-neutral-900 overflow-hidden transition-all cursor-pointer ${
+                    className={`relative shrink-0 w-14 h-14 rounded-lg border-2 p-1 bg-neutral-100 dark:bg-neutral-900 overflow-hidden transition-all cursor-pointer ${
                       currentIndex === index
                         ? 'border-blue-600 scale-105'
                         : 'border-neutral-200 dark:border-neutral-800 opacity-65 hover:opacity-100'
@@ -714,6 +763,8 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
                     <img
                       src={imgUrl}
                       alt={`${product.title} ${index + 1}`}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover rounded"
                     />
                   </button>
@@ -722,16 +773,17 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
             )}
           </div>
 
-          <div className="hidden md:block">
-            {reviewsSectionContent}
-          </div>
+          <div className="hidden md:block">{reviewsSectionContent}</div>
         </div>
 
         <div className="flex flex-col justify-start space-y-2.5 sm:space-y-3 order-2 mt-3.5 md:mt-0">
-          <h1 className="text-lg sm:text-xl font-semibold tracking-tight leading-snug">{product.title}</h1>
+          <h1 className="text-lg sm:text-xl font-semibold tracking-tight leading-snug">
+            {product.title}
+          </h1>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={handleToggleLike}
               className={`flex items-center gap-1 px-3 py-1 rounded-full border text-xs font-semibold transition shadow-sm ${
                 isLiked
@@ -841,9 +893,7 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
             <p>{selectedVariant?.description || product.description}</p>
           </div>
         </div>
-        <div className="block md:hidden order-3 mt-3">
-          {reviewsSectionContent}
-        </div>
+        <div className="block md:hidden order-3 mt-3">{reviewsSectionContent}</div>
       </div>
     </div>
   );
