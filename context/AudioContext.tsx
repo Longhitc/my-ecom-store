@@ -40,6 +40,9 @@ interface AudioContextType {
 const DEFAULT_COVER =
   'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=512&auto=format&fit=crop';
 
+const MUSIC_CACHE_KEY = 'shop_music_tracks_v1';
+const MUSIC_TTL_MS = 60 * 60 * 1000; // 60 phút
+
 const AudioContext = createContext<AudioContextType | null>(null);
 
 function getAlbumKey(track: Track): string {
@@ -126,10 +129,8 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
       let targetTrack: Track | undefined;
 
       if (currentAlbum && nextTrackIdx >= 0 && nextTrackIdx < currentAlbum.length) {
-        // Còn bài trong album hiện tại -> phát tiếp theo đúng thứ tự album
         targetTrack = currentAlbum[nextTrackIdx];
       } else {
-        // Đã hết album hiện tại -> sang album kế tiếp (hoặc album trước khi bấm Prev)
         const nextAlbumIdx = (pos.albumIdx + direction + groups.length) % groups.length;
         const nextAlbum = groups[nextAlbumIdx];
         if (nextAlbum && nextAlbum.length > 0) {
@@ -158,15 +159,43 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAdminMusicPage]);
 
-  // Fetch danh sách nhạc 1 lần khi mount
+  // Fetch danh sách nhạc có cache sessionStorage (TTL 60 phút) & bỏ qua ở /admin/music
   useEffect(() => {
+    if (isAdminMusicPage) return;
     let active = true;
+
+    try {
+      const raw = sessionStorage.getItem(MUSIC_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { savedAt?: number; data?: Track[] };
+        if (
+          typeof parsed.savedAt === 'number' &&
+          Date.now() - parsed.savedAt < MUSIC_TTL_MS &&
+          Array.isArray(parsed.data) &&
+          parsed.data.length > 0
+        ) {
+          setTracks(parsed.data);
+          return;
+        }
+      }
+    } catch {
+      // Bỏ qua lỗi đọc/parse cache
+    }
+
     fetch('/api/music')
       .then((res) => res.json())
       .then((data) => {
         if (!active) return;
         if (data?.success && Array.isArray(data.data) && data.data.length > 0) {
           setTracks(data.data);
+          try {
+            sessionStorage.setItem(
+              MUSIC_CACHE_KEY,
+              JSON.stringify({ savedAt: Date.now(), data: data.data })
+            );
+          } catch {
+            // Bỏ qua lỗi ghi cache (quota/private mode)
+          }
         }
       })
       .catch((err) => console.error('Lỗi fetch music context:', err));
@@ -174,7 +203,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdminMusicPage]);
 
   const currentTrack = tracks[currentIndex] || null;
   const currentAudioUrl = currentTrack?.audio_url || '';
@@ -297,7 +326,7 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     }
 
     const audio = new Audio();
-    audio.preload = 'auto';
+    audio.preload = 'metadata';
     audio.src = currentAudioUrl;
     audioRef.current = audio;
 

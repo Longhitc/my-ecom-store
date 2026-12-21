@@ -1,55 +1,53 @@
 "use client";
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef } from "react";
+
+const SESSION_KEY = "shop_visit_tracked_at";
+const TTL_MS = 30 * 60 * 1000; // 30 phút
 
 export default function VisitorTracker() {
-  const hasTracked = useRef(false);
+  const running = useRef(false);
 
   useEffect(() => {
-    if (hasTracked.current) return;
-    hasTracked.current = true;
+    if (running.current) return;
+    running.current = true;
 
-    async function trackVisit() {
+    const timer = window.setTimeout(async () => {
       try {
-        // 1. Lấy hoặc sinh client_uuid cố định trên localStorage
-        let uuid = localStorage.getItem('shop_client_uuid');
+        const lastTracked = Number(sessionStorage.getItem(SESSION_KEY) || "0");
+        if (Date.now() - lastTracked < TTL_MS) return;
+
+        let uuid = localStorage.getItem("shop_client_uuid");
         if (!uuid) {
-          uuid = 'client_' + Math.random().toString(36).substring(2) + Date.now().toString(36);
-          localStorage.setItem('shop_client_uuid', uuid);
+          uuid = "client_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+          localStorage.setItem("shop_client_uuid", uuid);
         }
 
-        // 2. Đồng thời gán vào Cookie
-        document.cookie = `shop_client_uuid=${uuid}; path=/; max-age=31536000`;
+        document.cookie = `shop_client_uuid=${uuid}; path=/; max-age=31536000; SameSite=Lax`;
 
-        // 3. Tận dụng triệt để cache localStorage của trình duyệt (nếu khách đã từng đăng nhập và còn lưu cache)
-        let customerId = null;
+        let customerId: string | null = null;
         try {
-          // Anh quét qua các key hay lưu user trong localStorage (ví dụ: user, customer_info, account, v.v.)
-          // Thay tên key 'customer_info' bằng key thực tế mà hệ thống login của anh đang dùng nhé
-          const cachedUser = localStorage.getItem('customer_info') || localStorage.getItem('user'); 
+          const cachedUser = localStorage.getItem("customer_info") || localStorage.getItem("user");
           if (cachedUser) {
             const parsed = JSON.parse(cachedUser);
             customerId = parsed?.id || parsed?.customerId || parsed?.user_id || null;
           }
-        } catch (e) {
-          // Bỏ qua nếu parse JSON lỗi
-        }
+        } catch {}
 
-        // 4. Gửi request track visit với đầy đủ UUID và Customer ID (nếu có cache)
-        await fetch('/api/admin/track-visit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ 
-            clientUuid: uuid,
-            customerId: customerId 
-          })
+        sessionStorage.setItem(SESSION_KEY, String(Date.now()));
+
+        await fetch("/api/admin/track-visit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clientUuid: uuid, customerId }),
+          keepalive: true,
         });
       } catch (err) {
         console.error("Lỗi ghi nhận lượt truy cập:", err);
       }
-    }
+    }, 1500);
 
-    trackVisit();
+    return () => window.clearTimeout(timer);
   }, []);
 
   return null;
