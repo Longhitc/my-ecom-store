@@ -17,6 +17,9 @@ interface Position {
 }
 
 const ICON_SIZE = 36;
+const CHAT_HAS_THREAD_KEY = 'chat_has_thread_v1';
+const UNREAD_CACHE_PREFIX = 'chat_unread_v1_';
+const UNREAD_TTL_MS = 60 * 1000; // 60 giây
 
 export default function ChatWidget() {
   const [isMounted, setIsMounted] = useState(false);
@@ -50,7 +53,6 @@ export default function ChatWidget() {
   const auth = useAuth() as any;
   const customer = auth?.customer || auth?.user;
 
-  // Lấy trực tiếp cờ is_admin từ API/database trả về qua customer object
   const isAdmin = Number(customer?.is_admin) === 1 || customer?.is_admin === true;
   const isAdminRoute = pathname?.startsWith('/admin');
 
@@ -75,7 +77,6 @@ export default function ChatWidget() {
     }
     setGuestId(storedId);
 
-    // Xóa tọa độ cũ nếu có để luôn khởi đầu ở góc dưới bên phải
     localStorage.removeItem('chat_widget_pos');
     setPosition(getBottomRightPosition());
   }, []);
@@ -93,31 +94,58 @@ export default function ChatWidget() {
     };
   }, [isMounted]);
 
-  // Kiểm tra số tin nhắn chưa đọc từ admin
+  // Chỉ kiểm tra unread nếu khách đã từng có hội thoại & có cache TTL 60s
   useEffect(() => {
-    if (!guestId || isAdmin || isAdminRoute) return;
+    if (!guestId || isAdmin || isAdminRoute || isOpen) return;
 
+    const hasThread = localStorage.getItem(CHAT_HAS_THREAD_KEY) === '1';
+    if (!hasThread) return;
+
+    const cacheKey = `${UNREAD_CACHE_PREFIX}${guestId}`;
+    try {
+      const raw = sessionStorage.getItem(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { savedAt?: number; count?: number };
+        if (typeof parsed.savedAt === 'number' && Date.now() - parsed.savedAt < UNREAD_TTL_MS) {
+          setUnreadCount(Number(parsed.count || 0));
+          return;
+        }
+      }
+    } catch {}
+
+    let active = true;
     const checkUnread = async () => {
       try {
-        const res = await fetch(`/api/chat/unread?guest_id=${guestId}`);
+        const res = await fetch(`/api/chat/unread?guest_id=${encodeURIComponent(guestId)}`);
         const data = await res.json();
-        if (data.success && data.unread_count > 0) {
-          setUnreadCount(data.unread_count);
-        }
+        if (!active) return;
+
+        const count = data?.success ? Number(data.unread_count || 0) : 0;
+        setUnreadCount(count);
+        try {
+          sessionStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), count }));
+        } catch {}
       } catch (error) {
         console.error('Lỗi kiểm tra tin chưa đọc:', error);
       }
     };
 
     checkUnread();
-  }, [guestId, isAdmin, isAdminRoute]);
+    return () => {
+      active = false;
+    };
+  }, [guestId, isAdmin, isAdminRoute, isOpen]);
 
   const fetchMessages = async (currentGuestId: string) => {
     try {
-      const res = await fetch(`/api/chat/messages?guest_id=${currentGuestId}`);
+      const res = await fetch(`/api/chat/messages?guest_id=${encodeURIComponent(currentGuestId)}`);
       const data = await res.json();
       if (data.success) {
-        setMessages(data.messages || []);
+        const list = data.messages || [];
+        setMessages(list);
+        if (list.length > 0) {
+          localStorage.setItem(CHAT_HAS_THREAD_KEY, '1');
+        }
       }
     } catch (error) {
       console.error('Lỗi tải tin nhắn:', error);
@@ -129,16 +157,22 @@ export default function ChatWidget() {
     setUnreadCount(0);
 
     if (guestId) {
+      try {
+        sessionStorage.setItem(`${UNREAD_CACHE_PREFIX}${guestId}`, JSON.stringify({ savedAt: Date.now(), count: 0 }));
+      } catch {}
+
       fetchMessages(guestId);
 
-      try {
-        await fetch('/api/chat/unread', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ guest_id: guestId }),
-        });
-      } catch (error) {
-        console.error('Lỗi cập nhật trạng thái đã đọc:', error);
+      if (localStorage.getItem(CHAT_HAS_THREAD_KEY) === '1') {
+        try {
+          await fetch('/api/chat/unread', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ guest_id: guestId }),
+          });
+        } catch (error) {
+          console.error('Lỗi cập nhật trạng thái đã đọc:', error);
+        }
       }
     }
   };
@@ -155,6 +189,7 @@ export default function ChatWidget() {
 
     const textToSend = inputMessage;
     setInputMessage('');
+    localStorage.setItem(CHAT_HAS_THREAD_KEY, '1');
 
     try {
       const res = await fetch('/api/chat/send', {
@@ -225,7 +260,6 @@ export default function ChatWidget() {
     }
   };
 
-  // Nếu đang ở route /admin HOẶC customer có is_admin == 1 -> Trả về null ẩn ngay lập tức
   if (!isMounted || isAdminRoute || isAdmin) {
     return null;
   }
@@ -303,7 +337,6 @@ export default function ChatWidget() {
             title="Kéo để di chuyển hoặc bấm để chat với shop"
             aria-label="Hỗ trợ trực tuyến"
           >
-            {/* Vòng nháy sáng 3D thu hút chú ý */}
             <span className="chat-3d-ring pointer-events-none absolute inset-0 rounded-full border-2 border-sky-400" />
 
             {unreadCount > 0 && (

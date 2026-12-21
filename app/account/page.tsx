@@ -1,8 +1,9 @@
 "use client";
 
+import { useAuth } from 'context/auth-context';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import AddressSection from './AddressSection';
 
 type Order = {
@@ -23,39 +24,60 @@ function AccountContent() {
   const searchParams = useSearchParams();
   const tabFromUrl = searchParams.get('tab') as 'info' | 'address' | 'orders' | null;
 
+  const { customer: contextCustomer, checkAuth } = useAuth();
   const [customer, setCustomer] = useState<{ id: string; name: string; email: string; phone?: string } | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
 
-  // Khởi tạo activeTab trực tiếp từ URL (?tab=orders)
   const [activeTab, setActiveTab] = useState<'info' | 'address' | 'orders'>(tabFromUrl || 'info');
   const [loading, setLoading] = useState(true);
   const [loadingOrders, setLoadingOrders] = useState(false);
+  const fetchedOrdersForCustomerRef = useRef<string | null>(null);
 
-  // Tự động lắng nghe và nhảy Tab khi URL thay đổi
   useEffect(() => {
     if (tabFromUrl && ['info', 'address', 'orders'].includes(tabFromUrl)) {
       setActiveTab(tabFromUrl);
     }
   }, [tabFromUrl]);
 
-  // 1. Lấy thông tin user đăng nhập
+  // 1. Lấy thông tin user đăng nhập (ưu tiên AuthContext, chỉ gọi API khi cần xác thực lại)
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((res) => res.json())
-      .then((data) => {
-        if (!data.customer) {
+    let active = true;
+
+    async function loadUser() {
+      if (contextCustomer?.id) {
+        setCustomer(contextCustomer);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/auth/me');
+        const data = await res.json();
+        if (!active) return;
+
+        if (!data?.customer) {
           router.push('/login');
         } else {
           setCustomer(data.customer);
         }
-      })
-      .catch(() => router.push('/login'))
-      .finally(() => setLoading(false));
-  }, [router]);
+      } catch {
+        if (active) router.push('/login');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
 
-  // 2. Gọi API lấy danh sách đơn hàng khi chuyển sang Tab "orders"
+    loadUser();
+    return () => {
+      active = false;
+    };
+  }, [contextCustomer, router, checkAuth]);
+
+  // 2. Gọi API lấy danh sách đơn hàng 1 lần/customer khi mở Tab "orders"
   useEffect(() => {
-    if (activeTab === 'orders' && customer?.id) {
+    const customerId = customer?.id ? String(customer.id) : '';
+    if (activeTab === 'orders' && customerId && fetchedOrdersForCustomerRef.current !== customerId) {
+      fetchedOrdersForCustomerRef.current = customerId;
       setLoadingOrders(true);
       fetch('/api/customer/orders')
         .then((res) => res.json())
@@ -69,7 +91,6 @@ function AccountContent() {
     }
   }, [activeTab, customer]);
 
-  // Hàm chuyển đổi nhãn trạng thái sang Tiếng Việt
   const getStatusBadge = (status: string) => {
     switch (status?.toLowerCase()) {
       case 'pending':
@@ -84,7 +105,6 @@ function AccountContent() {
     }
   };
 
-  // Hàm định dạng ngày tháng hiển thị chuẩn dd/mm/yyyy hh:mm (24h)
   const formatDate = (rawDate?: string) => {
     if (!rawDate) return 'Chưa có ngày';
     try {
@@ -112,8 +132,6 @@ function AccountContent() {
       <h1 className="text-xl sm:text-2xl font-bold mb-4 sm:mb-6 md:hidden">Tài khoản cá nhân</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 md:gap-8">
-
-        {/* THANH MENU NAV */}
         <aside className="md:col-span-1 md:border-r border-neutral-200 dark:border-neutral-800 md:pr-6">
           <h2 className="hidden md:block text-xl font-bold mb-4">Tài khoản cá nhân</h2>
           <hr className="hidden md:block mb-4 border-neutral-200 dark:border-neutral-800" />
@@ -166,9 +184,7 @@ function AccountContent() {
           </nav>
         </aside>
 
-        {/* NỘI DUNG BÊN PHẢI */}
         <main className="md:col-span-3 space-y-4 sm:space-y-6">
-          {/* TAB THÔNG TIN TÀI KHOẢN */}
           {activeTab === 'info' && (
             <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 sm:p-6 bg-white dark:bg-neutral-900/40">
               <h1 className="text-lg sm:text-2xl font-semibold pb-3 mb-4 border-b border-neutral-200 dark:border-neutral-800">
@@ -191,14 +207,12 @@ function AccountContent() {
             </div>
           )}
 
-          {/* TAB ĐỊA CHỈ */}
           {activeTab === 'address' && (
             <div>
               <AddressSection />
             </div>
           )}
 
-          {/* TAB ĐƠN HÀNG */}
           {activeTab === 'orders' && (
             <div>
               <h1 className="text-lg sm:text-2xl font-semibold pb-3 mb-4 border-b border-neutral-200 dark:border-neutral-800">
@@ -270,11 +284,11 @@ function AccountContent() {
             </div>
           )}
         </main>
-
       </div>
     </div>
   );
 }
+
 export default function AccountPage() {
   return (
     <Suspense fallback={<div className="p-10 text-center text-xs sm:text-sm text-neutral-500">Đang tải...</div>}>
