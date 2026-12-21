@@ -13,6 +13,37 @@ interface CustomerSession {
   admin?: any;
 }
 
+const AUTH_CACHE_KEY = 'shop_auth_me_v1';
+const AUTH_TTL_MS = 5 * 60 * 1000; // 5 phút
+
+const PRODUCTS_LIST_CACHE_KEY = 'shop_admin_products_list_v1';
+const PRODUCTS_LIST_TTL_MS = 5 * 60 * 1000;
+
+const PRODUCT_DETAIL_TTL_MS = 5 * 60 * 1000;
+
+const PROMOS_CACHE_KEY = 'shop_admin_promotions_v1';
+const PROMOS_TTL_MS = 5 * 60 * 1000;
+
+function readCache<T>(key: string, ttlMs: number): T | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; data?: T };
+    if (typeof parsed.savedAt === 'number' && Date.now() - parsed.savedAt < ttlMs && parsed.data !== undefined) {
+      return parsed.data;
+    }
+  } catch {}
+  return null;
+}
+
+function writeCache<T>(key: string, data: T): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), data }));
+  } catch {}
+}
+
 export default function ProductDetailClient({ handle }: { handle: string }) {
   const router = useRouter();
   const { addToCart, setIsCartOpen } = useCart();
@@ -56,21 +87,34 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   useEffect(() => {
     let isMounted = true;
 
+    const applyCustomer = (customer: CustomerSession | null) => {
+      if (!isMounted) return;
+      setCurrentUser(customer);
+      const displayName =
+        customer?.fullName || customer?.full_name || customer?.name || customer?.email || '';
+      if (displayName) {
+        setNewReview((prev) => (prev.name ? prev : { ...prev, name: displayName }));
+      }
+    };
+
+    const cachedCustomer = readCache<CustomerSession | null>(AUTH_CACHE_KEY, AUTH_TTL_MS);
+    if (cachedCustomer !== null) {
+      applyCustomer(cachedCustomer);
+      setCheckingAuth(false);
+      return () => {
+        isMounted = false;
+      };
+    }
+
     async function fetchCustomerSession() {
       setCheckingAuth(true);
       try {
-        const res = await fetch('/api/auth/me', { cache: 'no-store' });
+        const res = await fetch('/api/auth/me');
         if (res.ok) {
           const data = await res.json();
           const customer = data?.customer || null;
-          if (isMounted) {
-            setCurrentUser(customer);
-            const displayName =
-              customer?.fullName || customer?.full_name || customer?.name || customer?.email || '';
-            if (displayName) {
-              setNewReview((prev) => ({ ...prev, name: displayName }));
-            }
-          }
+          writeCache(AUTH_CACHE_KEY, customer);
+          applyCustomer(customer);
         }
       } catch (err) {
         console.error("Lỗi kiểm tra phiên đăng nhập:", err);
@@ -88,72 +132,111 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
   }, []);
 
   useEffect(() => {
+    let isMounted = true;
+
     async function fetchData() {
+      setLoading(true);
       try {
-        const res = await fetch('/api/admin/products', { cache: 'no-store' });
-        if (!res.ok) {
-          setLoading(false);
+        const cachedProducts = readCache<any[]>(PRODUCTS_LIST_CACHE_KEY, PRODUCTS_LIST_TTL_MS);
+        let productsList: any[] = cachedProducts ?? [];
+
+        if (!cachedProducts) {
+          const res = await fetch('/api/admin/products');
+          if (!res.ok) {
+            if (isMounted) setLoading(false);
+            return;
+          }
+          const data = await res.json();
+          productsList = Array.isArray(data.products) ? data.products : [];
+          writeCache(PRODUCTS_LIST_CACHE_KEY, productsList);
+        }
+
+        const foundProduct = productsList.find((p: any) => p.handle === handle);
+        if (!foundProduct) {
+          if (isMounted) {
+            setProduct(null);
+            setLoading(false);
+          }
           return;
         }
-        const data = await res.json();
-        const productsList = data.products || [];
 
-        const foundProduct = productsList.find(
-          (p: any) => p.handle === handle
-        );
-
-        if (foundProduct) {
-          const detailRes = await fetch(`/api/admin/products?id=${foundProduct.id}`, { cache: 'no-store' });
-          let targetProduct = foundProduct;
+        const detailCacheKey = `shop_product_detail_v1_${foundProduct.id}`;
+        let targetProduct = readCache<any>(detailCacheKey, PRODUCT_DETAIL_TTL_MS);
+        if (!targetProduct) {
+          const detailRes = await fetch(`/api/admin/products?id=${foundProduct.id}`);
           if (detailRes.ok) {
             const detailData = await detailRes.json();
             targetProduct = detailData.product || foundProduct;
-            setProduct(targetProduct);
+            writeCache(detailCacheKey, targetProduct);
           } else {
-            setProduct(foundProduct);
-          }
-
-          if (targetProduct?.id) {
-            const uuid = localStorage.getItem('shop_client_uuid') || '';
-            const interactionRes = await fetch(`/api/products/interaction?product_id=${targetProduct.id}&client_uuid=${uuid}`, { cache: 'no-store' });
-            if (interactionRes.ok) {
-              const interactionData = await interactionRes.json();
-              if (interactionData.success) {
-                setLikeCount(interactionData.likesCount);
-                setIsLiked(interactionData.isLiked);
-                setReviews(interactionData.reviews);
-              }
-            }
-          }
-
-          try {
-            const promoRes = await fetch('/api/admin/promotions', { cache: 'no-store' });
-            if (promoRes.ok) {
-              const promoData = await promoRes.json();
-              const allPromos = promoData.promotions || [];
-              const nowVn = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).replace(" ", "T");
-
-              const validPromos = allPromos.filter((p: any) => {
-                const isActive = p.status === 'active';
-                const hasStarted = !p.start_date || p.start_date <= nowVn;
-                const notEnded = !p.end_date || p.end_date >= nowVn;
-                return isActive && hasStarted && notEnded;
-              });
-
-              setPromotionsList(validPromos);
-            }
-          } catch (e) {
-            console.error("Lỗi khi tải danh sách khuyến mãi:", e);
+            targetProduct = foundProduct;
           }
         }
+
+        if (isMounted) {
+          setProduct(targetProduct);
+        }
+
+        const uuid = localStorage.getItem('shop_client_uuid') || '';
+        const cachedPromos = readCache<any[]>(PROMOS_CACHE_KEY, PROMOS_TTL_MS);
+
+        const interactionPromise = targetProduct?.id
+          ? fetch(
+              `/api/products/interaction?product_id=${targetProduct.id}&client_uuid=${encodeURIComponent(uuid)}`
+            )
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          : Promise.resolve(null);
+
+        const promosPromise = cachedPromos
+          ? Promise.resolve({ promotions: cachedPromos })
+          : fetch('/api/admin/promotions')
+              .then((r) => (r.ok ? r.json() : null))
+              .catch((e) => {
+                console.error("Lỗi khi tải danh sách khuyến mãi:", e);
+                return null;
+              });
+
+        const [interactionData, promoData] = await Promise.all([interactionPromise, promosPromise]);
+
+        if (!isMounted) return;
+
+        if (interactionData?.success) {
+          setLikeCount(interactionData.likesCount);
+          setIsLiked(interactionData.isLiked);
+          setReviews(interactionData.reviews);
+        }
+
+        const allPromos = Array.isArray(promoData?.promotions) ? promoData.promotions : [];
+        if (!cachedPromos && allPromos.length > 0) {
+          writeCache(PROMOS_CACHE_KEY, allPromos);
+        }
+
+        const nowVn = new Date()
+          .toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
+          .replace(" ", "T");
+
+        const validPromos = allPromos.filter((p: any) => {
+          const isActive = p.status === 'active';
+          const hasStarted = !p.start_date || p.start_date <= nowVn;
+          const notEnded = !p.end_date || p.end_date >= nowVn;
+          return isActive && hasStarted && notEnded;
+        });
+
+        setPromotionsList(validPromos);
       } catch (err) {
         console.error("Lỗi khi tải sản phẩm:", err);
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     }
 
     fetchData();
+    return () => {
+      isMounted = false;
+    };
   }, [handle]);
 
   const validImages: string[] = [];
@@ -560,7 +643,6 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
       </div>
 
       <div className="flex flex-col md:grid md:grid-cols-2 md:gap-8">
-        {/* CỘT TRÁI: GIỮ KHUNG ẢNH NHƯ BAN ĐẦU, KÉO SÁT PHẦN ĐÁNH GIÁ & THU NHỎ TIÊU ĐỀ / ĐIỂM 5.0 */}
         <div className="space-y-2.5 order-1">
           <div className="space-y-1.5">
             <div className="group/gallery relative flex justify-center bg-neutral-100 dark:bg-neutral-900 rounded-lg p-4 border border-neutral-200 dark:border-neutral-800 min-h-[320px] items-center">
@@ -645,7 +727,6 @@ export default function ProductDetailClient({ handle }: { handle: string }) {
           </div>
         </div>
 
-        {/* CỘT PHẢI: GIỮ NGUYÊN NHƯ ĐÃ CHỈNH */}
         <div className="flex flex-col justify-start space-y-2.5 sm:space-y-3 order-2 mt-3.5 md:mt-0">
           <h1 className="text-lg sm:text-xl font-semibold tracking-tight leading-snug">{product.title}</h1>
 
