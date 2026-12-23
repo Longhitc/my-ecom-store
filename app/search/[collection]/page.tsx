@@ -1,8 +1,8 @@
 import Grid from "components/grid";
 import { defaultSort, sorting } from "lib/constants";
-import { db } from 'lib/turso';
+import { db } from "lib/turso";
 import type { Metadata } from "next";
-import Link from 'next/link';
+import Link from "next/link";
 
 export const revalidate = 900;
 
@@ -90,26 +90,26 @@ function mapProductRow(row: any) {
     roundedPromoPrice < rawPrice &&
     rawPrice > 0;
 
-  const originalPriceFormatted = `${rawPrice.toLocaleString('vi-VN')} đ`;
+  const originalPriceFormatted = `${rawPrice.toLocaleString("vi-VN")} đ`;
   const promoPriceFormatted = hasPromo
-    ? `${roundedPromoPrice.toLocaleString('vi-VN')} đ`
+    ? `${roundedPromoPrice.toLocaleString("vi-VN")} đ`
     : originalPriceFormatted;
 
   const discountText =
-    row.discount_type === 'percent'
+    row.discount_type === "percent"
       ? `-${row.discount_value}%`
-      : `-${Number(row.discount_value || 0).toLocaleString('vi-VN')}đ`;
+      : `-${Number(row.discount_value || 0).toLocaleString("vi-VN")}đ`;
 
   return {
     id: String(row.id),
     handle: String(row.handle || row.id),
-    title: String(row.title || row.featured_image_alt || 'Sản phẩm'),
+    title: String(row.title || row.featured_image_alt || "Sản phẩm"),
     rawPrice: hasPromo ? roundedPromoPrice : rawPrice,
     originalPrice: originalPriceFormatted,
     promoPrice: promoPriceFormatted,
     hasPromo,
     discount: discountText,
-    imageUrl: String(row.featured_image_url || ''),
+    imageUrl: String(row.featured_image_url || ""),
   };
 }
 
@@ -254,12 +254,12 @@ function getPaginationNumbers(currentPage: number, totalPages: number) {
 
   let l: number | undefined;
   for (const i of range) {
-    if (typeof i === 'number') {
+    if (typeof i === "number") {
       if (l) {
         if (i - l === 2) {
           rangeWithDots.push(l + 1);
         } else if (i - l > 2) {
-          rangeWithDots.push('...');
+          rangeWithDots.push("...");
         }
       }
       rangeWithDots.push(i);
@@ -283,8 +283,8 @@ export default async function CategoryPage(props: {
 
   const createPageUrl = (pageNumber: number) => {
     const paramsObj = new URLSearchParams();
-    if (sort) paramsObj.set('sort', sort);
-    paramsObj.set('page', pageNumber.toString());
+    if (sort) paramsObj.set("sort", sort);
+    paramsObj.set("page", pageNumber.toString());
     return `?${paramsObj.toString()}`;
   };
 
@@ -303,6 +303,7 @@ export default async function CategoryPage(props: {
               <Link
                 key={product.id}
                 href={`/product/${product.handle}`}
+                prefetch={false}
                 className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-black transition-all hover:border-blue-600 p-2 sm:p-3"
               >
                 {product.hasPromo && product.discount && (
@@ -317,6 +318,8 @@ export default async function CategoryPage(props: {
                       <img
                         src={product.imageUrl}
                         alt={product.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
@@ -358,6 +361,7 @@ export default async function CategoryPage(props: {
               {currentPage > 1 ? (
                 <Link
                   href={createPageUrl(currentPage - 1)}
+                  prefetch={false}
                   className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
                 >
                   ← Trang trước
@@ -369,7 +373,7 @@ export default async function CategoryPage(props: {
               )}
 
               {paginationPages.map((page, index) => {
-                if (page === '...') {
+                if (page === "...") {
                   return (
                     <span key={`dots-${index}`} className="px-2 py-2 text-xs text-neutral-400">
                       ...
@@ -382,10 +386,11 @@ export default async function CategoryPage(props: {
                   <Link
                     key={page}
                     href={createPageUrl(Number(page))}
+                    prefetch={false}
                     className={`min-w-[34px] h-[34px] sm:min-w-[36px] sm:h-[36px] flex items-center justify-center rounded-lg border text-xs font-semibold transition ${
                       isCurrent
-                        ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
-                        : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200'
+                        ? "bg-blue-600 border-blue-600 text-white shadow-sm"
+                        : "border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200"
                     }`}
                   >
                     {page}
@@ -396,6 +401,7 @@ export default async function CategoryPage(props: {
               {currentPage < totalPages ? (
                 <Link
                   href={createPageUrl(currentPage + 1)}
+                  prefetch={false}
                   className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
                 >
                   Trang sau →

@@ -23,6 +23,7 @@ export async function Carousel() {
           >
             <Link
               href={`/product/${product.handle}`}
+              prefetch={false}
               className="relative h-full w-full"
             >
               <GridTileImage

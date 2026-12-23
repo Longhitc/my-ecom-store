@@ -1,8 +1,8 @@
 import Grid from "components/grid";
 import { defaultSort, sorting } from "lib/constants";
-import { db } from 'lib/turso';
+import { db } from "lib/turso";
 import type { Metadata } from "next";
-import Link from 'next/link';
+import Link from "next/link";
 
 export const revalidate = 900;
 
@@ -34,26 +34,26 @@ function mapProductRow(row: any) {
     roundedPromoPrice < rawPrice &&
     rawPrice > 0;
 
-  const originalPriceFormatted = `${rawPrice.toLocaleString('vi-VN')} đ`;
+  const originalPriceFormatted = `${rawPrice.toLocaleString("vi-VN")} đ`;
   const promoPriceFormatted = hasPromo
-    ? `${roundedPromoPrice.toLocaleString('vi-VN')} đ`
+    ? `${roundedPromoPrice.toLocaleString("vi-VN")} đ`
     : originalPriceFormatted;
 
   const discountText =
-    row.discount_type === 'percent'
+    row.discount_type === "percent"
       ? `-${row.discount_value}%`
-      : `-${Number(row.discount_value || 0).toLocaleString('vi-VN')}đ`;
+      : `-${Number(row.discount_value || 0).toLocaleString("vi-VN")}đ`;
 
   return {
     id: String(row.id),
     handle: String(row.handle || row.id),
-    title: String(row.title || row.featured_image_alt || 'Sản phẩm'),
+    title: String(row.title || row.featured_image_alt || "Sản phẩm"),
     rawPrice: hasPromo ? roundedPromoPrice : rawPrice,
     originalPrice: originalPriceFormatted,
     promoPrice: promoPriceFormatted,
     hasPromo,
     discount: discountText,
-    imageUrl: String(row.featured_image_url || ''),
+    imageUrl: String(row.featured_image_url || ""),
   };
 }
 
@@ -65,7 +65,7 @@ async function getAllProducts(sort?: string, query?: string, page: number = 1) {
     const nowVn = getBucketedVnTimestamp(5);
     const activeFilter = `(p.is_active IS NULL OR (p.is_active != 0 AND p.is_active != '0' AND p.is_active != 'false'))`;
 
-    const trimmedQuery = (query || '').trim();
+    const trimmedQuery = (query || "").trim();
     const whereClause = trimmedQuery
       ? `WHERE ${activeFilter} AND (LOWER(p.title) LIKE ? OR LOWER(p.featured_image_alt) LIKE ? OR LOWER(p.id) LIKE ?)`
       : `WHERE ${activeFilter}`;
@@ -206,12 +206,12 @@ function getPaginationNumbers(currentPage: number, totalPages: number) {
 
   let l: number | undefined;
   for (const i of range) {
-    if (typeof i === 'number') {
+    if (typeof i === "number") {
       if (l) {
         if (i - l === 2) {
           rangeWithDots.push(l + 1);
         } else if (i - l > 2) {
-          rangeWithDots.push('...');
+          rangeWithDots.push("...");
         }
       }
       rangeWithDots.push(i);
@@ -233,18 +233,17 @@ export default async function SearchPage(props: {
 
   const createPageUrl = (pageNumber: number) => {
     const paramsObj = new URLSearchParams();
-    if (sort) paramsObj.set('sort', sort);
-    if (q) paramsObj.set('q', q);
-    paramsObj.set('page', pageNumber.toString());
+    if (sort) paramsObj.set("sort", sort);
+    if (q) paramsObj.set("q", q);
+    paramsObj.set("page", pageNumber.toString());
     return `?${paramsObj.toString()}`;
   };
 
-  const clearFilterUrl = sort ? `/search?sort=${encodeURIComponent(sort)}` : '/search';
+  const clearFilterUrl = sort ? `/search?sort=${encodeURIComponent(sort)}` : "/search";
   const paginationPages = getPaginationNumbers(currentPage, totalPages);
 
   return (
     <section className="pt-4 pb-10 sm:pt-6 sm:pb-12">
-
       {/* Thanh tìm kiếm đồng bộ URL (?q=...) */}
       <div className="mb-4 sm:mb-6 w-full">
         <form action="/search" method="GET" className="flex items-center gap-2 w-full">
@@ -253,7 +252,7 @@ export default async function SearchPage(props: {
             <input
               type="text"
               name="q"
-              defaultValue={q || ''}
+              defaultValue={q || ""}
               placeholder="Gõ tên sản phẩm để tìm (ví dụ: sục, crocs, snoopy...)"
               className="w-full rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 pl-3.5 pr-4 py-2 text-xs sm:text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition"
             />
@@ -267,6 +266,7 @@ export default async function SearchPage(props: {
           {q?.trim() && (
             <Link
               href={clearFilterUrl}
+              prefetch={false}
               className="rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-700 transition whitespace-nowrap"
             >
               Xóa lọc
@@ -276,11 +276,11 @@ export default async function SearchPage(props: {
 
         {q?.trim() && (
           <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-            Tìm thấy{' '}
+            Tìm thấy{" "}
             <span className="font-semibold text-neutral-800 dark:text-neutral-200">
               {totalProducts}
-            </span>{' '}
-            sản phẩm cho từ khóa{' '}
+            </span>{" "}
+            sản phẩm cho từ khóa{" "}
             <span className="font-semibold text-blue-600">&ldquo;{q.trim()}&rdquo;</span>
           </p>
         )}
@@ -291,11 +291,12 @@ export default async function SearchPage(props: {
           <p className="text-neutral-400">
             {q?.trim()
               ? `Không tìm thấy sản phẩm nào khớp với "${q.trim()}".`
-              : 'Không tìm thấy sản phẩm nào trong danh mục này.'}
+              : "Không tìm thấy sản phẩm nào trong danh mục này."}
           </p>
           {q?.trim() && (
             <Link
               href={clearFilterUrl}
+              prefetch={false}
               className="mt-3 inline-block rounded-lg border border-neutral-300 dark:border-neutral-700 px-3.5 py-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition"
             >
               Xem tất cả sản phẩm
@@ -309,6 +310,7 @@ export default async function SearchPage(props: {
               <Link
                 key={product.id}
                 href={`/product/${product.handle}`}
+                prefetch={false}
                 className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-black transition-all hover:border-blue-600 p-2 sm:p-3"
               >
                 {product.hasPromo && product.discount && (
@@ -323,6 +325,8 @@ export default async function SearchPage(props: {
                       <img
                         src={product.imageUrl}
                         alt={product.title}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
@@ -364,6 +368,7 @@ export default async function SearchPage(props: {
               {currentPage > 1 ? (
                 <Link
                   href={createPageUrl(currentPage - 1)}
+                  prefetch={false}
                   className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
                 >
                   ← Trang trước
@@ -375,7 +380,7 @@ export default async function SearchPage(props: {
               )}
 
               {paginationPages.map((page, index) => {
-                if (page === '...') {
+                if (page === "...") {
                   return (
                     <span key={`dots-${index}`} className="px-2 py-2 text-xs text-neutral-400">
                       ...
@@ -388,10 +393,11 @@ export default async function SearchPage(props: {
                   <Link
                     key={page}
                     href={createPageUrl(Number(page))}
+                    prefetch={false}
                     className={`min-w-[34px] h-[34px] sm:min-w-[36px] sm:h-[36px] flex items-center justify-center rounded-lg border text-xs font-semibold transition ${
                       isCurrent
-                        ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
-                        : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200'
+                        ? "bg-blue-600 border-blue-600 text-white shadow-sm"
+                        : "border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200"
                     }`}
                   >
                     {page}
@@ -402,6 +408,7 @@ export default async function SearchPage(props: {
               {currentPage < totalPages ? (
                 <Link
                   href={createPageUrl(currentPage + 1)}
+                  prefetch={false}
                   className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
                 >
                   Trang sau →
