@@ -94,7 +94,11 @@ export default async function HomePage() {
               <h2 className="text-sm font-bold text-neutral-800 dark:text-white flex items-center gap-1.5">
                 🔥 Khuyến Mãi Hot
               </h2>
-              <Link href="/promotions" className="text-xs text-blue-600 hover:underline font-semibold">
+              <Link
+                href="/promotions"
+                prefetch={false}
+                className="text-xs text-blue-600 hover:underline font-semibold"
+              >
                 Xem tất cả →
               </Link>
             </div>
@@ -109,6 +113,7 @@ export default async function HomePage() {
                   <Link
                     key={item.id}
                     href={`/product/${item.handle}`}
+                    prefetch={false}
                     className="group relative flex flex-col justify-between overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-black/40 p-2 transition-all hover:border-blue-600 shrink-0 w-[calc(50%-5px)] snap-start"
                   >
                     <span className="absolute top-2 left-2 z-10 rounded bg-red-600 px-1 py-0.2 text-[9px] font-bold text-white shadow">
@@ -161,6 +166,7 @@ export default async function HomePage() {
               <Link
                 key={product.id}
                 href={`/product/${product.handle}`}
+                prefetch={false}
                 className="group flex flex-col justify-between overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-black transition-all hover:border-blue-600 p-2"
               >
                 <div className="w-[70%] mx-auto pt-1">
