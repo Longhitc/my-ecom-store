@@ -37,8 +37,8 @@ function SingleRelayTitle({
     }
 
     let rafId = 0;
-    const pauseMs = 2000;  // Đứng yên 2s ở đầu dòng (x = 0)
-    const moveMs = 14000;  // Chạy đều 1 chiều từ trái qua phải (dịch x sang trái và vòng từ mép phải vào)
+    const pauseMs = 2000;
+    const moveMs = 14000;
     const cycleMs = pauseMs + moveMs;
 
     const tick = (now: number) => {
@@ -105,8 +105,7 @@ export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
     if (isHidden) return null;
 
     return (
-      <div className="flex w-full items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-1 shadow-md animate-fadeIn">
-        {/* Đĩa than mini */}
+      <div className="flex w-full min-w-0 items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-1 shadow-md animate-fadeIn">
         <div
           onClick={() => router.push('/music')}
           className={`relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-neutral-700 bg-neutral-950 shadow-md ${
@@ -122,7 +121,6 @@ export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
           </div>
         </div>
 
-        {/* Thông tin bài hát trên mobile */}
         <div
           onClick={() => router.push('/music')}
           className="relative flex min-w-0 flex-1 cursor-pointer flex-col overflow-hidden"
@@ -137,7 +135,6 @@ export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
           </span>
         </div>
 
-        {/* Nút điều khiển */}
         <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
@@ -169,29 +166,26 @@ export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
   }
 
   if (isHidden) {
-    return <div className="hidden w-[240px] md:block"></div>;
+    return <div className="hidden w-full max-w-[210px] min-w-[140px] md:block" />;
   }
 
   return (
-    <div className="flex w-[260px] shrink-0 items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 shadow-lg animate-fadeIn">
-      {/* Đĩa than mini */}
+    <div className="flex w-full max-w-[220px] min-w-[175px] shrink items-center gap-1.5 rounded-full border border-neutral-800 bg-neutral-900 px-2 py-1 shadow-lg animate-fadeIn">
       <div
         onClick={() => router.push('/music')}
-        className={`relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-neutral-700 bg-neutral-950 shadow-md ${
+        className={`relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-neutral-700 bg-neutral-950 shadow-md ${
           isPlaying ? 'animate-spin' : ''
         }`}
         style={{ animationDuration: '2.5s' }}
         title="Bấm để mở giao diện đĩa than"
       >
-        <div className="absolute top-0 right-1 h-3 w-1.5 rotate-45 rounded-full bg-gradient-to-b from-emerald-400 to-transparent" />
-        <div className="absolute bottom-0 left-1 h-3 w-1.5 rotate-45 rounded-full bg-gradient-to-t from-pink-500 to-transparent" />
-
-        <div className="z-10 flex h-3 w-3 items-center justify-center rounded-full border border-neutral-900 bg-emerald-500 shadow-inner">
+        <div className="absolute top-0 right-1 h-2.5 w-1 rotate-45 rounded-full bg-gradient-to-b from-emerald-400 to-transparent" />
+        <div className="absolute bottom-0 left-1 h-2.5 w-1 rotate-45 rounded-full bg-gradient-to-t from-pink-500 to-transparent" />
+        <div className="z-10 flex h-2.5 w-2.5 items-center justify-center rounded-full border border-neutral-900 bg-emerald-500 shadow-inner">
           <div className="h-1 w-1 rounded-full bg-neutral-950" />
         </div>
       </div>
 
-      {/* Thông tin bài hát trên desktop */}
       <div
         onClick={() => router.push('/music')}
         className="relative flex min-w-0 flex-1 cursor-pointer flex-col overflow-hidden"
@@ -199,24 +193,38 @@ export default function MiniPlayer({ variant = 'desktop' }: MiniPlayerProps) {
         <SingleRelayTitle
           title={currentTrack.title}
           isActive={isPlaying && !isHidden}
-          textClassName="text-xs font-medium leading-tight text-white"
+          textClassName="text-[11px] font-medium leading-tight text-white"
         />
-        <span className="truncate text-[10px] text-emerald-400">
+        <span className="truncate text-[9px] leading-tight text-emerald-400">
           {currentTrack.artist}
         </span>
       </div>
 
-      {/* Nút điều khiển */}
       <div className="flex shrink-0 items-center gap-0.5">
-        <button onClick={handlePrev} className="p-1 text-xs text-neutral-400 transition-colors hover:text-white" title="Bài trước">⏮</button>
         <button
+          type="button"
+          onClick={handlePrev}
+          className="p-0.5 text-[11px] text-neutral-400 transition-colors hover:text-white"
+          title="Bài trước"
+        >
+          ⏮
+        </button>
+        <button
+          type="button"
           onClick={togglePlay}
-          className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-[10px] font-bold text-neutral-950 transition-transform hover:bg-emerald-400 active:scale-95"
+          className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-bold text-neutral-950 transition-transform hover:bg-emerald-400 active:scale-95"
           title={isPlaying ? 'Tạm dừng' : 'Phát'}
         >
           {isPlaying ? '⏸' : '▶'}
         </button>
-        <button onClick={handleNext} className="p-1 text-xs text-neutral-400 transition-colors hover:text-white" title="Bài sau">⏭</button>
+        <button
+          type="button"
+          onClick={handleNext}
+          className="p-0.5 text-[11px] text-neutral-400 transition-colors hover:text-white"
+          title="Bài sau"
+        >
+          ⏭
+        </button>
       </div>
     </div>
   );
