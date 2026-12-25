@@ -6,6 +6,20 @@ function normalizePhone(raw: unknown): string {
   return String(raw ?? '').replace(/\D/g, '').trim();
 }
 
+function getGmt7Timestamp(date: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(date);
+  return parts; // "YYYY-MM-DD HH:mm:ss" theo GMT+7
+}
+
 // Kiểm tra quyền Admin
 async function checkAdminAuth() {
   const cookieStore = await cookies();
@@ -92,11 +106,12 @@ export async function POST(req: Request) {
     }
 
     const orderId = `DH-${Date.now()}`;
+    const createdAtGmt7 = getGmt7Timestamp();
 
-    // Lưu vào bảng orders
+    // Lưu vào bảng orders (GMT+7)
     await db.execute({
-      sql: `INSERT INTO orders (id, customer_id, full_name, phone, address_line, city, total_price, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP)`,
+      sql: `INSERT INTO orders (id, customer_id, full_name, phone, address_line, city, total_price, status, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
       args: [
         orderId,
         resolvedCustomerId,
@@ -105,6 +120,8 @@ export async function POST(req: Request) {
         cleanAddress,
         cleanCity,
         totalAmount,
+        createdAtGmt7,
+        createdAtGmt7,
       ],
     });
 
@@ -168,6 +185,7 @@ export async function GET() {
         o.address_line,
         o.city,
         o.created_at,
+        o.updated_at,
         c.name AS customer_name,
         c.phone AS customer_phone,
         c.email AS customer_email
@@ -225,6 +243,7 @@ export async function GET() {
       status: order.status,
       shipping_address: [order.address_line, order.city].filter(Boolean).join(', '),
       created_at: order.created_at,
+      updated_at: order.updated_at,
       items: itemsByOrder[String(order.id)] || [],
     }));
 
@@ -249,9 +268,11 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ message: 'Thiếu thông tin đơn hàng hoặc trạng thái!' }, { status: 400 });
     }
 
+    const updatedAtGmt7 = getGmt7Timestamp();
+
     await db.execute({
-      sql: 'UPDATE orders SET status = ? WHERE id = ?',
-      args: [status, orderId],
+      sql: 'UPDATE orders SET status = ?, updated_at = ? WHERE id = ?',
+      args: [status, updatedAtGmt7, orderId],
     });
 
     return NextResponse.json({ message: 'Cập nhật trạng thái thành công!' }, { status: 200 });
