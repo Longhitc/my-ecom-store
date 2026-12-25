@@ -1,24 +1,26 @@
-import { ImageResponse } from "next/og";
-import LogoIcon from "./icons/logo";
-import { join } from "path";
 import { readFile } from "fs/promises";
+import { ImageResponse } from "next/og";
+import { join } from "path";
+import LogoIcon from "./icons/logo";
 
 export type Props = {
   title?: string;
 };
 
+async function loadInterBoldFont(): Promise<ArrayBuffer | null> {
+  try {
+    const file = await readFile(join(process.cwd(), "fonts/Inter-Bold.ttf"));
+    return Uint8Array.from(file).buffer;
+  } catch {
+    return null;
+  }
+}
+
 export default async function OpengraphImage(
   props?: Props,
 ): Promise<ImageResponse> {
-  const { title } = {
-    ...{
-      title: process.env.SITE_NAME,
-    },
-    ...props,
-  };
-
-  const file = await readFile(join(process.cwd(), "./fonts/Inter-Bold.ttf"));
-  const font = Uint8Array.from(file).buffer;
+  const title = props?.title || process.env.SITE_NAME || "ĐẸP VÀ XINH SHOP";
+  const fontData = await loadInterBoldFont();
 
   return new ImageResponse(
     (
@@ -32,14 +34,18 @@ export default async function OpengraphImage(
     {
       width: 1200,
       height: 630,
-      fonts: [
-        {
-          name: "Inter",
-          data: font,
-          style: "normal",
-          weight: 700,
-        },
-      ],
+      ...(fontData
+        ? {
+            fonts: [
+              {
+                name: "Inter",
+                data: fontData,
+                style: "normal" as const,
+                weight: 700 as const,
+              },
+            ],
+          }
+        : {}),
     },
   );
 }
