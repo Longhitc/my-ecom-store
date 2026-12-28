@@ -1,6 +1,8 @@
 import { db } from '@/lib/turso';
 import { NextResponse } from 'next/server';
 
+export const dynamic = 'force-dynamic';
+
 const VN_TZ = 'Asia/Ho_Chi_Minh';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -33,10 +35,14 @@ export async function GET() {
           COUNT(id) AS total_visits,
           COUNT(DISTINCT
             CASE
-              WHEN customer_id IS NOT NULL AND TRIM(customer_id) != ''
-                THEN 'user:' || TRIM(customer_id)
-              WHEN client_uuid IS NOT NULL AND TRIM(client_uuid) != ''
-                THEN 'anon:' || TRIM(client_uuid)
+              WHEN customer_id IS NOT NULL
+                AND TRIM(customer_id) != ''
+                AND LOWER(TRIM(customer_id)) NOT IN ('null', 'undefined')
+                THEN 'user:' || LOWER(TRIM(customer_id))
+              WHEN client_uuid IS NOT NULL
+                AND TRIM(client_uuid) != ''
+                AND LOWER(TRIM(client_uuid)) NOT IN ('null', 'undefined')
+                THEN 'anon:' || LOWER(TRIM(client_uuid))
               ELSE 'row:' || id
             END
           ) AS unique_customers
@@ -48,7 +54,7 @@ export async function GET() {
     });
 
     const statsMap = new Map<string, { totalVisits: number; uniqueCustomers: number }>();
-    for (const row of result.rows as Array<Record<string, any>>) {
+    for (const row of result.rows as Array<Record<string, unknown>>) {
       statsMap.set(String(row.visit_date), {
         totalVisits: Number(row.total_visits || 0),
         uniqueCustomers: Number(row.unique_customers || 0),
@@ -63,9 +69,18 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ success: true, data: chartData }, { status: 200 });
-  } catch (error: any) {
+    return NextResponse.json(
+      { success: true, data: chartData },
+      {
+        status: 200,
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      }
+    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Lỗi server';
     console.error('Lỗi API thống kê visits:', error);
-    return NextResponse.json({ error: error.message || 'Lỗi server' }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
