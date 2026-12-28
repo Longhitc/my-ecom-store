@@ -10,9 +10,12 @@ function formatVnDate(epochMs: number): string {
 
 export async function GET() {
   try {
-    // Anchor theo mốc ngày GMT+7 hiện tại để không bị lệch khi server chạy UTC
     const todayVnStr = formatVnDate(Date.now());
-    const [y, m, d] = todayVnStr.split('-').map(Number);
+    const parts = todayVnStr.split('-').map(Number);
+    if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+      return NextResponse.json({ error: 'Invalid VN date' }, { status: 500 });
+    }
+    const [y, m, d] = parts as [number, number, number];
     const todayVnMidnightUtcMs = Date.UTC(y, m - 1, d);
 
     const daysList: string[] = [];
@@ -23,8 +26,6 @@ export async function GET() {
     const startDate = daysList[0] as string;
     const endDate = daysList[daysList.length - 1] as string;
 
-    // Ưu tiên customer_id (nếu đã login) để gộp nhiều thiết bị thành 1 khách;
-    // khách nặc danh (NULL/rỗng) mới gom theo client_uuid.
     const result = await db.execute({
       sql: `
         SELECT
