@@ -11,7 +11,6 @@ import { CartProvider } from 'context/CartContext';
 // @ts-ignore
 import { GeistSans } from "geist/font/sans";
 import { getStoreMenus } from "lib/menu";
-import { getCart } from "lib/shopify";
 import { baseUrl } from "lib/utils";
 import type { Metadata, Viewport } from 'next';
 import { ReactNode } from "react";
@@ -72,7 +71,6 @@ export default async function RootLayout({
 }: {
   children: ReactNode;
 }) {
-  const cart = getCart();
   const menuData = await getStoreMenus();
 
   return (

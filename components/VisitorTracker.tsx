@@ -1,16 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 const SESSION_KEY = "shop_visit_tracked_at";
-const TTL_MS = 30 * 60 * 1000; // 30 phút
+const TTL_MS = 30 * 60 * 1000;
 
 export default function VisitorTracker() {
-  const running = useRef(false);
-
   useEffect(() => {
-    if (running.current) return;
-    running.current = true;
+    let cancelled = false;
 
     const timer = window.setTimeout(async () => {
       try {
@@ -27,27 +24,33 @@ export default function VisitorTracker() {
 
         let customerId: string | null = null;
         try {
-          const cachedUser = localStorage.getItem("customer_info") || localStorage.getItem("user");
-          if (cachedUser) {
-            const parsed = JSON.parse(cachedUser);
+          const rawUser = localStorage.getItem("customer_info") || localStorage.getItem("user");
+          if (rawUser) {
+            const parsed = JSON.parse(rawUser);
             customerId = parsed?.id || parsed?.customerId || parsed?.user_id || null;
           }
         } catch {}
 
-        sessionStorage.setItem(SESSION_KEY, String(Date.now()));
-
-        await fetch("/api/admin/track-visit", {
+        const res = await fetch("/api/admin/track-visit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ clientUuid: uuid, customerId }),
+          credentials: "include",
           keepalive: true,
+          body: JSON.stringify({ clientUuid: uuid, customerId }),
         });
+
+        if (!cancelled && res.ok) {
+          sessionStorage.setItem(SESSION_KEY, String(Date.now()));
+        }
       } catch (err) {
         console.error("Lỗi ghi nhận lượt truy cập:", err);
       }
     }, 1500);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   return null;

@@ -1,76 +1,82 @@
-import { db } from '@/lib/turso';
-import { headers } from 'next/headers';
-import { NextResponse } from 'next/server';
+import { db } from "@/lib/turso";
+import { headers } from "next/headers";
+import { NextResponse } from "next/server";
 
-// =========================================================================
-// RÀO CHẮN COOLDOWN 30 GIÂY ĐẦU TIÊN SAU KHI DEPLOY / REBOOT SERVER
-// =========================================================================
-const SERVER_START_TIME = Date.now();
-const COOLDOWN_PERIOD = 30 * 1000; // 30 giây
+const BOT_UA_PATTERN =
+  /(bot|crawler|spider|headless|lighthouse|pingdom|uptimerobot|vercel|preview|curl|wget|python-requests|axios|go-http-client)/i;
 
 export async function POST(request: Request) {
   try {
-    // Nếu request bắn đến trong vòng 30s đầu sau khi server khởi động -> Bỏ qua lập tức
-    if (Date.now() - SERVER_START_TIME < COOLDOWN_PERIOD) {
-      return NextResponse.json({ success: true, message: 'Ignored: Server just started' }, { status: 200 });
+    const headersList = await headers();
+    const userAgent = headersList.get("user-agent") || "";
+    const purpose = (headersList.get("purpose") || headersList.get("sec-purpose") || "").toLowerCase();
+    const isPrefetch =
+      headersList.get("x-middleware-prefetch") === "1" ||
+      headersList.get("next-router-prefetch") === "1" ||
+      purpose.includes("prefetch");
+
+    // Bỏ qua prefetch, preview, healthcheck & bot lúc deploy
+    if (isPrefetch || !userAgent || BOT_UA_PATTERN.test(userAgent)) {
+      return NextResponse.json({ success: true, skipped: "bot_or_prefetch" }, { status: 200 });
     }
 
     const body = await request.json();
-    const { clientUuid, customerId } = body;
+    const clientUuid = String(body?.clientUuid || "").trim();
+    const customerId = body?.customerId ? String(body.customerId) : null;
 
     if (!clientUuid) {
-      return NextResponse.json({ success: false, error: 'Missing clientUuid' }, { status: 400 });
+      return NextResponse.json({ success: false, error: "Missing clientUuid" }, { status: 400 });
     }
 
-    // Lấy chuỗi User-Agent từ headers
-    const headersList = await headers();
-    const userAgent = headersList.get('user-agent') || '';
+    let os = "Unknown OS";
+    if (userAgent.includes("Windows")) os = "Windows";
+    else if (userAgent.includes("Android")) os = "Android";
+    else if (userAgent.includes("iPhone") || userAgent.includes("iPad")) os = "iOS";
+    else if (userAgent.includes("Macintosh")) os = "macOS";
+    else if (userAgent.includes("Linux")) os = "Linux";
 
-    // Nhận diện nhanh OS
-    let os = 'Unknown OS';
-    if (userAgent.includes('Windows')) os = 'Windows';
-    else if (userAgent.includes('Android')) os = 'Android';
-    else if (userAgent.includes('iPhone') || userAgent.includes('iPad')) os = 'iOS';
-    else if (userAgent.includes('Macintosh')) os = 'macOS';
-    else if (userAgent.includes('Linux')) os = 'Linux';
+    let browser = "Unknown Browser";
+    if (userAgent.includes("Edg/")) browser = "Edge";
+    else if (userAgent.includes("SamsungBrowser/")) browser = "Samsung Internet";
+    else if (userAgent.includes("Chrome/")) browser = "Chrome";
+    else if (userAgent.includes("Safari/")) browser = "Safari";
+    else if (userAgent.includes("Firefox/")) browser = "Firefox";
 
-    // Nhận diện nhanh Browser
-    let browser = 'Unknown Browser';
-    if (userAgent.includes('Edg/')) browser = 'Edge';
-    else if (userAgent.includes('SamsungBrowser/')) browser = 'Samsung Internet';
-    else if (userAgent.includes('Chrome/')) browser = 'Chrome';
-    else if (userAgent.includes('Safari/')) browser = 'Safari';
-    else if (userAgent.includes('Firefox/')) browser = 'Firefox';
-
-    // Lấy ngày giờ theo múi giờ Việt Nam (GMT+7)
-    const nowVn = new Date();
-    const dateStr = nowVn.toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
-    const timeStr = nowVn.toLocaleString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).replace("T", " ");
+    const now = new Date();
+    const dateStr = now.toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
+    const timeStr = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(now);
 
     const visitId = `visit_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
-    // Lưu vào cơ sở dữ liệu chỉ với 2 cột os và browser
     await db.execute({
       sql: `
-        INSERT INTO customer_visit_logs (id, client_uuid, customer_id, visit_date, visit_time, os, browser) 
+        INSERT INTO customer_visit_logs (id, client_uuid, customer_id, visit_date, visit_time, os, browser)
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `,
-      args: [visitId, clientUuid, customerId || null, dateStr, timeStr, os, browser],
+      args: [visitId, clientUuid, customerId, dateStr, timeStr, os, browser],
     });
 
-    // Tự động dọn dẹp log cũ hơn 7 ngày
-    const d7DaysAgo = new Date();
-    d7DaysAgo.setDate(d7DaysAgo.getDate() - 7);
-    const cutoffDateStr = d7DaysAgo.toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
+    const cutoffDateStr = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toLocaleDateString("sv-SE", {
+      timeZone: "Asia/Ho_Chi_Minh",
+    });
 
     await db.execute({
       sql: `DELETE FROM customer_visit_logs WHERE visit_date < ?`,
-      args: [cutoffDateStr]
+      args: [cutoffDateStr],
     });
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error: any) {
-    console.error('Lỗi track visit:', error);
+    console.error("Lỗi track visit:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }
