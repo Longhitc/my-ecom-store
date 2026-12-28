@@ -1,7 +1,7 @@
 'use client';
 
 import { useAudio } from '@/context/AudioContext';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type ScrollThumbState = {
   top: number;
@@ -184,6 +184,49 @@ function CustomVerticalScrollbar({
 const NATIVE_SCROLLBAR_HIDDEN =
   'overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]';
 
+const GENRE_CARDS = [
+  {
+    key: 'viet',
+    label: 'Nhạc Việt',
+    gradient: 'from-pink-600 to-purple-700',
+    keywords: ['việt', 'nhạc trẻ', 'trữ tình', 'bolero', 'lofi', 'v-pop', 'acoustic'],
+  },
+  {
+    key: 'tiktok',
+    label: 'TikTok Hits',
+    gradient: 'from-blue-600 to-indigo-700',
+    keywords: ['tiktok', 'hits', 'trending', 'douyin', 'viral'],
+  },
+  {
+    key: 'ballad',
+    label: 'Ballad Buồn',
+    gradient: 'from-emerald-600 to-teal-700',
+    keywords: ['ballad', 'buồn', 'khóc', 'tình', 'kỷ niệm', 'lỡ hẹn', 'nhớ'],
+  },
+  {
+    key: 'remix',
+    label: 'Remix Sôi Động',
+    gradient: 'from-amber-600 to-orange-700',
+    keywords: ['remix', 'vinahouse', 'dj', 'bass', 'nonstop', 'edm', 'dance'],
+  },
+] as const;
+
+const normalizeAlbumKey = (value?: string | null) =>
+  String(value || 'Tuyển tập').trim().toLowerCase().replace(/\s+/g, ' ');
+
+const getAlbumTitle = (track: any): string => {
+  const raw = track?.album_title ?? track?.album ?? track?.albumName ?? track?.playlist_title;
+  const cleaned = String(raw || '').trim().replace(/\s+/g, ' ');
+  return cleaned || 'Tuyển tập';
+};
+
+const compareTrackAsc = (a: any, b: any) => {
+  const orderA = Number(a?.track_order ?? a?.order ?? 0);
+  const orderB = Number(b?.track_order ?? b?.order ?? 0);
+  if (orderA !== orderB) return orderA - orderB;
+  return Number(a?.id ?? 0) - Number(b?.id ?? 0);
+};
+
 export default function MusicPage() {
   const {
     tracks,
@@ -201,13 +244,20 @@ export default function MusicPage() {
 
   const [currentTab, setCurrentTab] = useState<'player' | 'home' | 'search' | 'library' | 'create'>('home');
   const [showPlaylist, setShowPlaylist] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [durationsMap, setDurationsMap] = useState<Record<string, number>>({});
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedGenre, setSelectedGenre] = useState<string | null>(null);
+  const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
 
   const marqueeBoxRef = useRef<HTMLDivElement | null>(null);
   const titleSpanRef = useRef<HTMLSpanElement | null>(null);
   const animStartRef = useRef<number | null>(null);
 
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
+  const pcTracksScrollRef = useRef<HTMLDivElement | null>(null);
+  const pcLibraryScrollRef = useRef<HTMLDivElement | null>(null);
   const playlistScrollRef = useRef<HTMLUListElement | null>(null);
 
   const formatTime = (timeInSeconds?: number) => {
@@ -223,7 +273,6 @@ export default function MusicPage() {
     return track?.audio_url || track?.url || track?.src || track?.mp3_url;
   };
 
-  // Đọc tổng thời lượng (metadata) của từng bài giống trang admin
   useEffect(() => {
     if (!tracks || tracks.length === 0) return;
 
@@ -308,8 +357,8 @@ export default function MusicPage() {
     }
 
     let rafId = 0;
-    const pauseMs = 2000;  // Dừng 2s ở đầu dòng (x = 0)
-    const moveMs = 18000;  // Chạy đều 18s (tổng chu kỳ 20s)
+    const pauseMs = 2000;
+    const moveMs = 18000;
     const cycleMs = pauseMs + moveMs;
 
     const tick = (now: number) => {
@@ -326,12 +375,9 @@ export default function MusicPage() {
         const textW = spanEl.scrollWidth || 120;
 
         let xPx = 0;
-
         if (elapsed < pauseMs) {
-          // Đứng yên trọn 2s tại đầu dòng
           xPx = 0;
         } else {
-          // Chạy đều sang trái: từ 0 -> -textW (biến mất hết), rồi từ boxW (mép phải sát nút) -> 0
           const moveElapsed = elapsed - pauseMs;
           const exitDist = textW;
           const enterDist = boxW;
@@ -355,6 +401,67 @@ export default function MusicPage() {
     return () => cancelAnimationFrame(rafId);
   }, [showMiniPlayer, isPlaying, currentTrack?.title]);
 
+  const fallbackCover = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop';
+
+  const albumCover = currentTrack?.cover_image && currentTrack.cover_image.startsWith('http')
+    ? currentTrack.cover_image
+    : fallbackCover;
+
+  const uniqueAlbums = useMemo(() => {
+    if (!tracks) return [];
+    const map = new Map<string, { key: string; title: string; cover: string }>();
+    for (const t of tracks) {
+      const title = getAlbumTitle(t);
+      const key = normalizeAlbumKey(title);
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          title,
+          cover: t.cover_image && t.cover_image.startsWith('http') ? t.cover_image : fallbackCover,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [tracks]);
+
+  const selectedAlbumObj = useMemo(
+    () => uniqueAlbums.find(a => a.key === selectedAlbumKey) || null,
+    [uniqueAlbums, selectedAlbumKey]
+  );
+
+  const sortedTracksDesc = useMemo(() => {
+    if (!tracks) return [];
+    return [...tracks].sort((a, b) => (b.track_order || 0) - (a.track_order || 0));
+  }, [tracks]);
+
+  const filteredPcTracks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const baseList = selectedAlbumKey ? tracks : sortedTracksDesc;
+
+    const filtered = baseList.filter((t: any) => {
+      if (selectedAlbumKey && normalizeAlbumKey(getAlbumTitle(t)) !== selectedAlbumKey) {
+        return false;
+      }
+      if (selectedGenre) {
+        const genreCfg = GENRE_CARDS.find(g => g.key === selectedGenre);
+        if (genreCfg) {
+          const hay = `${t.title || ''} ${t.artist || ''} ${getAlbumTitle(t)} ${t.genre || ''}`.toLowerCase();
+          const matched = genreCfg.keywords.some(kw => hay.includes(kw.trim().toLowerCase()));
+          if (!matched) return false;
+        }
+      }
+      if (!q) return true;
+      return (
+        String(t.title || '').toLowerCase().includes(q) ||
+        String(t.artist || '').toLowerCase().includes(q) ||
+        getAlbumTitle(t).toLowerCase().includes(q)
+      );
+    });
+
+    if (!selectedAlbumKey) return filtered;
+    return [...filtered].sort(compareTrackAsc);
+  }, [tracks, sortedTracksDesc, searchQuery, selectedGenre, selectedAlbumKey]);
+
   if (!tracks || tracks.length === 0) {
     return (
       <div className="container mx-auto px-4 py-12 min-h-[75vh] flex items-center justify-center text-emerald-400 font-serif">
@@ -363,34 +470,493 @@ export default function MusicPage() {
     );
   }
 
-  const fallbackCover = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop';
-
-  const albumCover = currentTrack?.cover_image && currentTrack.cover_image.startsWith('http')
-    ? currentTrack.cover_image
-    : fallbackCover;
-
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
-  const uniqueAlbums = Array.from(
-    new Map(tracks.map(t => [t.album_title || 'Tuyển tập', { title: t.album_title || 'Tuyển tập', cover: t.cover_image || albumCover }])).values()
-  );
-
-  // LỌC DANH SÁCH BÀI HÁT CHỈ THUỘC ALBUM CỦA BÀI ĐANG PHÁT
   const currentAlbumTracks = currentTrack
-    ? tracks.filter(t => t.album_title === currentTrack.album_title)
+    ? tracks
+        .filter(t => normalizeAlbumKey(getAlbumTitle(t)) === normalizeAlbumKey(getAlbumTitle(currentTrack)))
+        .sort(compareTrackAsc)
     : tracks;
-
-  // SẮP XẾP ĐỀ XUẤT GẦN ĐÂY THEO THỨ TỰ GIẢM DẦN (MỚI NHẤT LÊN ĐẦU)
-  const sortedTracksDesc = [...tracks].sort((a, b) => (b.track_order || 0) - (a.track_order || 0));
 
   const mainScrollDepsKey = `${currentTab}-${sortedTracksDesc.length}-${uniqueAlbums.length}-${Boolean(showMiniPlayer)}`;
 
+  const renderTrackRow = (t: any, idx: number, compact = false) => {
+    const originalIndex = tracks.findIndex(item => item.id === t.id);
+    const trackKey = String(t?.id ?? originalIndex);
+    const isCurrent = currentTrack?.id === t.id;
+    const trackCover = t.cover_image && t.cover_image.startsWith('http') ? t.cover_image : fallbackCover;
+    const timeProgressLabel = getTrackTimeProgressLabel(t, trackKey, isCurrent);
+
+    return (
+      <div
+        key={t.id}
+        onClick={() => {
+          if (originalIndex !== -1) playTrack(originalIndex);
+        }}
+        className={`relative overflow-hidden flex items-center justify-between rounded-xl cursor-pointer text-xs transition-colors border ${
+          compact ? 'p-2.5 py-2' : 'p-2 py-1.5'
+        } ${
+          isCurrent
+            ? 'bg-emerald-500/15 border-emerald-500/35'
+            : 'bg-neutral-900/60 hover:bg-neutral-800/80 border-transparent'
+        }`}
+      >
+        {isCurrent && (
+          <img
+            src={trackCover}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-md"
+          />
+        )}
+
+        <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+          <span
+            className={`font-mono text-[10px] w-4 text-center shrink-0 ${
+              isCurrent ? 'text-emerald-400 font-bold' : 'text-neutral-500'
+            }`}
+          >
+            {idx + 1}
+          </span>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <p className={`font-semibold leading-[1.25] truncate ${compact ? 'text-xs' : 'text-[11px]'} ${isCurrent ? 'text-emerald-300' : 'text-white'}`}>
+                {t.title}
+              </p>
+              {isCurrent && isPlaying && (
+                <span className="flex h-3 w-3.5 shrink-0 items-end justify-between gap-[1.5px]">
+                  <span className="w-[2.5px] rounded-full bg-emerald-400 zing-bar-1" />
+                  <span className="w-[2.5px] rounded-full bg-emerald-400 zing-bar-2" />
+                  <span className="w-[2.5px] rounded-full bg-emerald-400 zing-bar-3" />
+                </span>
+              )}
+            </div>
+            <p className="text-[10px] leading-[1.25] text-neutral-400 truncate">{t.artist}</p>
+          </div>
+        </div>
+
+        <div className="relative z-10 flex items-center gap-2.5 shrink-0">
+          <span className="text-[10px] font-mono text-neutral-400">{timeProgressLabel}</span>
+          <span
+            className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform ${
+              isCurrent && isPlaying
+                ? 'bg-emerald-500 text-neutral-950 scale-105'
+                : 'bg-sky-500/20 text-sky-400 hover:bg-sky-500 hover:text-neutral-950'
+            }`}
+            aria-hidden="true"
+          >
+            <svg className="h-3.5 w-3.5 translate-x-[0.5px]" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="container mx-auto px-3 py-2 min-h-[80vh] flex flex-col items-center justify-start">
+    <div className="container mx-auto px-3 lg:px-6 py-2 lg:py-3 flex flex-col items-center justify-start">
 
-      <div className="w-full max-w-xl h-[485px] sm:h-[630px] bg-neutral-900 border border-neutral-800 rounded-3xl p-3 sm:p-7 shadow-2xl flex flex-col items-center relative overflow-hidden transition-all duration-300">
+      {/* ==================== GIAO DIỆN PC (lg:flex) — GỘP 3 KHỐI ==================== */}
+      <div className="hidden lg:flex w-full max-w-6xl h-[calc(100dvh-148px)] min-h-[500px] max-h-[800px] bg-neutral-900 border border-neutral-800 rounded-3xl p-4 shadow-2xl flex-col relative overflow-hidden">
+        {currentTrack && (
+          <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+            <img
+              src={albumCover}
+              alt=""
+              aria-hidden="true"
+              className="h-full w-full scale-125 object-cover opacity-25 blur-2xl transition-all duration-500"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-neutral-950/75 via-neutral-900/85 to-neutral-950/95" />
+          </div>
+        )}
 
-        {/* BACKGROUND RIÊNG THEO BÀI HÁT ĐANG CHỌN */}
+        <div className="relative z-10 grid grid-cols-12 gap-4 flex-1 min-h-0">
+          {/* CỘT TRÁI: TÌM KIẾM + THƯ VIỆN */}
+          <div className="col-span-5 flex flex-col gap-3 min-h-0">
+            <section className="rounded-2xl border border-neutral-800/90 bg-neutral-950/60 p-3.5 shrink-0">
+              <div className="flex items-center justify-between mb-2">
+                <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Tìm Kiếm</h2>
+                {(searchQuery || selectedGenre || selectedAlbumKey) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedGenre(null);
+                      setSelectedAlbumKey(null);
+                    }}
+                    className="text-[11px] text-neutral-400 hover:text-white underline"
+                  >
+                    Xóa lọc
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Bạn muốn nghe bài gì, nghệ sĩ nào?"
+                className="w-full bg-neutral-900 border border-neutral-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 mb-2.5"
+              />
+              <p className="text-[10px] text-neutral-400 mb-1.5">Duyệt tìm tất cả</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {GENRE_CARDS.map(g => {
+                  const active = selectedGenre === g.key;
+                  return (
+                    <button
+                      key={g.key}
+                      type="button"
+                      onClick={() => setSelectedGenre(prev => (prev === g.key ? null : g.key))}
+                      className={`bg-gradient-to-br ${g.gradient} px-2.5 py-2 rounded-xl font-bold text-[11px] text-left text-white transition-all ${
+                        active ? 'ring-2 ring-emerald-300 scale-[1.01]' : 'opacity-90 hover:opacity-100'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-neutral-800/90 bg-neutral-950/60 p-3.5 flex-1 min-h-0 flex flex-col">
+              <div className="flex items-center justify-between mb-2 shrink-0">
+                <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Thư Viện</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(true)}
+                  className="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 font-semibold"
+                >
+                  + Tạo Album
+                </button>
+              </div>
+              <div className="relative flex-1 min-h-0 flex">
+                <div
+                  ref={pcLibraryScrollRef}
+                  className={`grid grid-cols-2 gap-2 w-full pr-2 content-start ${NATIVE_SCROLLBAR_HIDDEN}`}
+                >
+                  {uniqueAlbums.map(album => {
+                    const isSelected = selectedAlbumKey === album.key;
+                    return (
+                      <div
+                        key={album.key}
+                        onClick={() => {
+                          const nextKey = selectedAlbumKey === album.key ? null : album.key;
+                          setSelectedAlbumKey(nextKey);
+                          if (nextKey) {
+                            const albumTracks = tracks
+                              .filter(t => normalizeAlbumKey(getAlbumTitle(t)) === nextKey)
+                              .sort(compareTrackAsc);
+                            const firstTrack = albumTracks[0];
+                            if (firstTrack) {
+                              const firstTrackIdx = tracks.findIndex(item => item.id === firstTrack.id);
+                              if (firstTrackIdx !== -1) playTrack(firstTrackIdx);
+                            }
+                          }
+                          if (pcTracksScrollRef.current) {
+                            pcTracksScrollRef.current.scrollTop = 0;
+                          }
+                        }}
+                        className={`p-2 rounded-xl cursor-pointer flex items-center gap-2 transition-colors border ${
+                          isSelected
+                            ? 'bg-emerald-500/20 border-emerald-500/40'
+                            : 'bg-neutral-900/80 hover:bg-neutral-800 border-neutral-800'
+                        }`}
+                      >
+                        <img src={album.cover} alt={album.title} className="w-9 h-9 rounded-lg object-cover shrink-0" />
+                        <div className="flex flex-col min-w-0 flex-1">
+                          <span className="text-[11px] font-bold text-white leading-snug line-clamp-2">
+                            {album.title}
+                          </span>
+                          <span className="text-[9px] text-emerald-400">Album tuyển tập</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <CustomVerticalScrollbar
+                  scrollRef={pcLibraryScrollRef}
+                  depsKey={`pc-lib-${uniqueAlbums.length}`}
+                />
+              </div>
+            </section>
+          </div>
+
+          {/* CỘT PHẢI: TẤT CẢ / ĐỀ XUẤT GẦN ĐÂY + MINI-PLAYER NẰM GỌN TRONG KHUNG */}
+          <section className="col-span-7 rounded-2xl border border-neutral-800/90 bg-neutral-950/60 p-3.5 flex flex-col min-h-0 gap-2.5">
+            <div className="flex items-center justify-between pb-2 border-b border-neutral-800/80 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest truncate">
+                  {selectedAlbumObj ? selectedAlbumObj.title : 'Tất Cả'}
+                </h2>
+                <p className="text-[11px] text-neutral-400 mt-0.5 truncate">
+                  {selectedAlbumObj ? 'Danh sách bài trong album' : 'Đề xuất gần đây'} ({filteredPcTracks.length} bài)
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {selectedAlbumKey && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAlbumKey(null)}
+                    className="text-[11px] bg-neutral-900 border border-neutral-700 px-2.5 py-1 rounded-full text-neutral-300 hover:text-white"
+                  >
+                    Tất cả bài
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCurrentTab('player')}
+                  className="text-xs bg-neutral-800 px-3 py-1 rounded-full text-emerald-400 font-semibold hover:bg-neutral-700"
+                >
+                  🎵 Mở Player
+                </button>
+              </div>
+            </div>
+
+            <div className="relative flex-1 min-h-0 flex">
+              <div
+                ref={pcTracksScrollRef}
+                className={`w-full space-y-1.5 pr-2.5 ${NATIVE_SCROLLBAR_HIDDEN}`}
+              >
+                {filteredPcTracks.length > 0 ? (
+                  filteredPcTracks.map((t: any, idx: number) => renderTrackRow(t, idx, true))
+                ) : (
+                  <div className="h-full flex flex-col items-center justify-center text-neutral-400 text-xs gap-2 py-8">
+                    <span>Không có bài hát nào khớp bộ lọc hiện tại.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedGenre(null);
+                        setSelectedAlbumKey(null);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-neutral-800 text-emerald-400 hover:bg-neutral-700"
+                    >
+                      Xem tất cả bài hát
+                    </button>
+                  </div>
+                )}
+              </div>
+              <CustomVerticalScrollbar
+                scrollRef={pcTracksScrollRef}
+                depsKey={`pc-tracks-${filteredPcTracks.length}-${selectedAlbumKey}-${selectedGenre}`}
+              />
+            </div>
+
+            {currentTrack && (
+              <div className="shrink-0 rounded-2xl border border-neutral-800 bg-neutral-900/95 px-3 py-2 flex items-center gap-3">
+                <div
+                  onClick={() => setCurrentTab('player')}
+                  className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
+                >
+                  <div
+                    className={`relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-neutral-700 bg-neutral-950 shadow-md ${
+                      isPlaying ? 'animate-spin' : ''
+                    }`}
+                    style={{ animationDuration: '2.5s' }}
+                    title="Bấm để mở giao diện đĩa than"
+                  >
+                    <div className="absolute top-0 right-1.5 h-3.5 w-1.5 rotate-45 rounded-full bg-gradient-to-b from-emerald-400 to-transparent" />
+                    <div className="absolute bottom-0 left-1.5 h-3.5 w-1.5 rotate-45 rounded-full bg-gradient-to-t from-pink-500 to-transparent" />
+                    <div className="z-10 flex h-3 w-3 items-center justify-center rounded-full border border-neutral-900 bg-emerald-500 shadow-inner">
+                      <div className="h-1 w-1 rounded-full bg-neutral-950" />
+                    </div>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-white truncate">{currentTrack.title}</p>
+                    <p className="text-[10px] text-emerald-400 truncate">{currentTrack.artist}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handlePrev}
+                    className="w-7 h-7 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white text-xs flex items-center justify-center shrink-0"
+                    title="Bài trước"
+                  >
+                    ⏮
+                  </button>
+                  <button
+                    type="button"
+                    onClick={togglePlay}
+                    className="w-8 h-8 rounded-full bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold text-xs flex items-center justify-center shrink-0"
+                    title={isPlaying ? 'Tạm dừng' : 'Phát'}
+                  >
+                    {isPlaying ? '⏸' : '▶'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNext}
+                    className="w-7 h-7 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white text-xs flex items-center justify-center shrink-0"
+                    title="Bài sau"
+                  >
+                    ⏭
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 text-[10px] font-mono text-neutral-400 w-28 xl:w-36 shrink-0">
+                  <span className="shrink-0">{formatTime(currentTime)}</span>
+                  <div
+                    onClick={handleProgressBarClick}
+                    className="flex-1 h-1.5 bg-neutral-800 rounded-full cursor-pointer overflow-hidden"
+                  >
+                    <div className="h-full bg-emerald-400" style={{ width: `${progressPercent}%` }} />
+                  </div>
+                  <span className="shrink-0">{formatTime(duration)}</span>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* OVERLAY ĐĨA THAN KHI BẤM MỞ PLAYER TRÊN PC */}
+        {currentTab === 'player' && (
+          <div className="absolute inset-0 z-40 rounded-3xl bg-neutral-950/95 backdrop-blur-md p-6 flex flex-col justify-between animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setCurrentTab('home')}
+                className="flex items-center gap-1.5 rounded-full bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5 text-xs text-neutral-200 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+                Thu gọn
+              </button>
+
+              <div className="text-center">
+                <p className="text-[10px] uppercase tracking-wider text-neutral-400">Đang phát từ Album</p>
+                <p className="text-xs font-bold text-white">
+                  {currentTrack ? getAlbumTitle(currentTrack) : 'Tuyển tập'}
+                </p>
+              </div>
+
+              <div className="w-20" />
+            </div>
+
+            <div className="flex items-center justify-center gap-10 my-auto">
+              <div className="w-56 h-56 rounded-2xl overflow-hidden shadow-2xl border border-neutral-800 bg-neutral-950 shrink-0">
+                <img
+                  src={albumCover}
+                  alt={currentTrack?.title || 'Album'}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+
+              <div
+                className={`w-56 h-56 rounded-full bg-gradient-to-tr from-neutral-950 via-neutral-900 to-neutral-950 border-[6px] border-neutral-950 shadow-2xl flex items-center justify-center relative shrink-0 ${
+                  isPlaying ? 'animate-spin' : ''
+                }`}
+                style={{ animationDuration: '4s' }}
+              >
+                <div className="absolute inset-4 rounded-full border border-neutral-800/60 pointer-events-none" />
+                <div className="absolute inset-8 rounded-full border border-neutral-800/40 pointer-events-none" />
+                <div className="absolute inset-12 rounded-full border border-neutral-800/30 pointer-events-none" />
+                <div className="w-16 h-16 rounded-full bg-emerald-600 border-2 border-neutral-900 flex flex-col items-center justify-center shadow-inner text-center p-1">
+                  <span className="text-[8px] font-bold text-white uppercase tracking-tighter truncate w-full">
+                    {currentTrack ? getAlbumTitle(currentTrack) : 'VINYL'}
+                  </span>
+                  <div className="w-3 h-3 rounded-full bg-neutral-950 mt-0.5" />
+                </div>
+              </div>
+            </div>
+
+            <div className="w-full max-w-xl mx-auto space-y-3">
+              <div className="text-center">
+                <h2 className="text-lg font-bold text-white truncate">{currentTrack?.title}</h2>
+                <p className="text-xs font-medium text-emerald-400 truncate mt-0.5">{currentTrack?.artist}</p>
+              </div>
+
+              <div className="space-y-1">
+                <div
+                  onClick={handleProgressBarClick}
+                  className="w-full h-1.5 bg-neutral-700/80 rounded-full cursor-pointer overflow-hidden"
+                >
+                  <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${progressPercent}%` }} />
+                </div>
+                <div className="flex justify-between text-[11px] font-mono text-neutral-400">
+                  <span>{formatTime(currentTime)}</span>
+                  <span>{formatTime(duration)}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-center gap-5">
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  className="w-10 h-10 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white flex items-center justify-center"
+                  title="Bài trước"
+                >
+                  ⏮
+                </button>
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  className="w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold text-lg flex items-center justify-center shadow-lg shadow-emerald-500/20"
+                  title={isPlaying ? 'Tạm dừng' : 'Phát nhạc'}
+                >
+                  {isPlaying ? '⏸' : '▶'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  className="w-10 h-10 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white flex items-center justify-center"
+                  title="Bài tiếp"
+                >
+                  ⏭
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showCreateModal && (
+          <div className="absolute inset-0 bg-neutral-950/85 backdrop-blur-sm z-40 flex items-center justify-center p-6 rounded-3xl">
+            <div className="w-full max-w-md rounded-2xl border border-neutral-800 bg-neutral-900 p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Tạo Album Mới</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="w-7 h-7 rounded-full bg-neutral-800 text-neutral-300 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+              <div>
+                <label className="text-[10px] text-neutral-400 uppercase font-semibold">Tên Album</label>
+                <input
+                  type="text"
+                  placeholder="Nhập tên album của bạn..."
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-2 text-xs text-white mt-1 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-neutral-400 uppercase font-semibold">Mô tả / Tuyển tập</label>
+                <input
+                  type="text"
+                  placeholder="Nhập mô tả album..."
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-2 text-xs text-white mt-1 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  alert('Đã tạo album thành công!');
+                  setShowCreateModal(false);
+                }}
+                className="w-full py-2.5 bg-emerald-500 text-neutral-950 font-bold rounded-xl text-xs hover:bg-emerald-400 transition-colors"
+              >
+                Lưu & Tạo Album
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ==================== GIAO DIỆN MOBILE (< lg) — GIỮ NGUYÊN ==================== */}
+      <div className="lg:hidden w-full max-w-xl h-[485px] sm:h-[630px] bg-neutral-900 border border-neutral-800 rounded-3xl p-3 sm:p-7 shadow-2xl flex flex-col items-center relative overflow-hidden transition-all duration-300">
         {currentTrack && (
           <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
             <img
@@ -404,12 +970,9 @@ export default function MusicPage() {
         )}
 
         <div className="w-full h-full flex flex-col relative z-10 overflow-hidden">
-
-          {/* 1. GIAO DIỆN PLAYER */}
           {currentTab === 'player' && (
             <div className="w-full h-full flex flex-col items-center animate-fadeIn justify-between">
               <div className="w-full flex flex-col items-center">
-
                 <div className="flex items-center justify-between mb-2 sm:mb-3 w-full px-1">
                   <button
                     onClick={() => setCurrentTab('home')}
@@ -426,7 +989,7 @@ export default function MusicPage() {
                       Đang phát từ Album
                     </span>
                     <span className="text-xs font-bold text-white tracking-wide truncate max-w-[220px]">
-                      {currentTrack?.album_title || 'Tuyển tập'}
+                      {currentTrack ? getAlbumTitle(currentTrack) : 'Tuyển tập'}
                     </span>
                   </div>
 
@@ -444,7 +1007,7 @@ export default function MusicPage() {
                   <div className="w-full aspect-square rounded-2xl overflow-hidden shadow-lg border border-neutral-800 bg-neutral-950 relative max-h-[145px] sm:max-h-[185px] mx-auto">
                     <img
                       src={albumCover}
-                      alt={currentTrack?.album_title}
+                      alt={currentTrack ? getAlbumTitle(currentTrack) : 'Album'}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -462,7 +1025,7 @@ export default function MusicPage() {
 
                       <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-full bg-emerald-600 border-2 border-neutral-900 flex flex-col items-center justify-center shadow-inner text-center p-0.5">
                         <span className="text-[7px] font-bold text-white uppercase tracking-tighter truncate w-full px-1">
-                          {currentTrack?.album_title || 'VINYL'}
+                          {currentTrack ? getAlbumTitle(currentTrack) : 'VINYL'}
                         </span>
                         <div className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-neutral-950 mt-0.5"></div>
                       </div>
@@ -528,7 +1091,6 @@ export default function MusicPage() {
                 </div>
               </div>
 
-              {/* Danh sách phát tuần tự trong album */}
               <div className="w-full mt-auto border-t border-neutral-800/80 pt-2 sm:pt-3 pb-1">
                 <div className="flex items-center justify-between w-full mb-1.5 sm:mb-2.5 px-1">
                   <h3 className="text-[10px] sm:text-[11px] font-semibold text-neutral-400 uppercase tracking-wider">
@@ -567,7 +1129,6 @@ export default function MusicPage() {
                 )}
               </div>
 
-              {/* Popup Playlist: CHỈ HIỆN CÁC BÀI TRONG CÙNG ALBUM */}
               {showPlaylist && (
                 <div className="absolute inset-0 bg-neutral-950/95 backdrop-blur-md z-20 p-4 sm:p-6 flex flex-col rounded-3xl animate-fadeIn">
                   <div className="flex items-center justify-between pb-3 border-b border-neutral-800 mb-3">
@@ -637,14 +1198,12 @@ export default function MusicPage() {
             </div>
           )}
 
-          {/* VÙNG CUỘN CHUNG CHO HOME / SEARCH / LIBRARY / CREATE */}
           {currentTab !== 'player' && (
             <div className="relative flex-1 min-h-0 w-full flex">
               <div
                 ref={mainScrollRef}
                 className={`w-full h-full flex flex-col animate-fadeIn text-white pb-28 pr-2.5 ${NATIVE_SCROLLBAR_HIDDEN}`}
               >
-                {/* 2. MÀN HÌNH TRANG CHỦ (HOME) */}
                 {currentTab === 'home' && (
                   <>
                     <div className="flex items-center justify-between w-full pt-1.5 pb-3 px-1 sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">
@@ -659,78 +1218,11 @@ export default function MusicPage() {
 
                     <h3 className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider w-full text-left mb-1.5 px-1">Đề xuất gần đây</h3>
                     <div className="w-full space-y-1.5 px-0.5">
-                      {sortedTracksDesc.map((t: any, idx) => {
-                        const originalIndex = tracks.findIndex(item => item.id === t.id);
-                        const trackKey = String(t?.id ?? originalIndex);
-                        const isCurrent = currentTrack?.id === t.id;
-                        const trackCover = t.cover_image && t.cover_image.startsWith('http') ? t.cover_image : fallbackCover;
-                        const timeProgressLabel = getTrackTimeProgressLabel(t, trackKey, isCurrent);
-
-                        return (
-                          <div
-                            key={t.id}
-                            onClick={() => {
-                              if (originalIndex !== -1) playTrack(originalIndex);
-                            }}
-                            className={`relative overflow-hidden flex items-center justify-between p-2 py-1.5 rounded-xl cursor-pointer text-xs transition-colors border ${
-                              isCurrent
-                                ? 'bg-emerald-500/15 border-emerald-500/35'
-                                : 'bg-neutral-900/60 hover:bg-neutral-800/80 border-transparent'
-                            }`}
-                          >
-                            {isCurrent && (
-                              <img
-                                src={trackCover}
-                                alt=""
-                                aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-md"
-                              />
-                            )}
-
-                            <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1 pr-2">
-                              {isCurrent && isPlaying ? (
-                                <span className="flex h-3.5 w-3.5 shrink-0 items-end justify-between gap-[1.5px]">
-                                  <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-1" />
-                                  <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-2" />
-                                  <span className="w-[3px] rounded-full bg-emerald-400 zing-bar-3" />
-                                </span>
-                              ) : (
-                                <span className={`font-mono text-[10px] w-3.5 text-center shrink-0 ${isCurrent ? 'text-emerald-400 font-bold' : 'text-neutral-500'}`}>
-                                  {idx + 1}
-                                </span>
-                              )}
-
-                              <div className="min-w-0 flex-1">
-                                <p className={`font-semibold text-[11px] leading-[1.25] truncate ${isCurrent ? 'text-emerald-300' : 'text-white'}`}>
-                                  {t.title}
-                                </p>
-                                <p className="text-[9px] leading-[1.25] text-neutral-400 truncate">{t.artist}</p>
-                              </div>
-                            </div>
-
-                            <div className="relative z-10 flex items-center gap-2.5 shrink-0">
-                              <span className="text-[10px] font-mono text-neutral-400">{timeProgressLabel}</span>
-                              <span
-                                className={`flex h-6 w-6 items-center justify-center rounded-full transition-transform ${
-                                  isCurrent && isPlaying
-                                    ? 'bg-emerald-500 text-neutral-950 scale-105'
-                                    : 'bg-sky-500/20 text-sky-400 hover:bg-sky-500 hover:text-neutral-950'
-                                }`}
-                                aria-hidden="true"
-                              >
-                                <svg className="h-3.5 w-3.5 translate-x-[0.5px]" viewBox="0 0 24 24" fill="currentColor">
-                                  <path d="M8 5v14l11-7z" />
-                                </svg>
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
+                      {sortedTracksDesc.map((t: any, idx) => renderTrackRow(t, idx, false))}
                     </div>
                   </>
                 )}
 
-                {/* 3. MÀN HÌNH TÌM KIẾM (SEARCH) */}
                 {currentTab === 'search' && (
                   <>
                     <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">Tìm Kiếm</h2>
@@ -751,19 +1243,24 @@ export default function MusicPage() {
                   </>
                 )}
 
-                {/* 4. MÀN HÌNH THƯ VIỆN (LIBRARY) */}
                 {currentTab === 'library' && (
                   <>
                     <div className="flex items-center justify-between w-full pt-1 pb-2.5 px-1 sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">
                       <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest">Thư Viện</h2>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full px-0.5">
-                      {uniqueAlbums.map((album, idx) => (
+                      {uniqueAlbums.map(album => (
                         <div
-                          key={idx}
+                          key={album.key}
                           onClick={() => {
-                            const firstTrackIdx = tracks.findIndex(t => (t.album_title || 'Tuyển tập') === album.title);
-                            if (firstTrackIdx !== -1) playTrack(firstTrackIdx);
+                            const albumTracks = tracks
+                              .filter(t => normalizeAlbumKey(getAlbumTitle(t)) === album.key)
+                              .sort(compareTrackAsc);
+                            const firstTrack = albumTracks[0];
+                            if (firstTrack) {
+                              const firstTrackIdx = tracks.findIndex(item => item.id === firstTrack.id);
+                              if (firstTrackIdx !== -1) playTrack(firstTrackIdx);
+                            }
                             setCurrentTab('player');
                           }}
                           className="bg-neutral-800/80 hover:bg-neutral-800 p-2.5 rounded-xl cursor-pointer flex items-center gap-3 transition-colors border border-neutral-700/50"
@@ -781,7 +1278,6 @@ export default function MusicPage() {
                   </>
                 )}
 
-                {/* 5. MÀN HÌNH TẠO ALBUM (CREATE ALBUM) */}
                 {currentTab === 'create' && (
                   <div className="text-center">
                     <h2 className="text-xs font-bold pt-1 pb-2.5 px-1 text-emerald-400 uppercase tracking-widest sticky top-0 bg-neutral-900/85 backdrop-blur-md z-20">Tạo Album Mới</h2>
@@ -808,16 +1304,13 @@ export default function MusicPage() {
               />
             </div>
           )}
-
         </div>
 
-        {/* MINIPLAYER (CHỈ HIỆN KHI ĐÃ MỞ BÀI HÁT) + THANH MENU DƯỚI CÙNG */}
         {currentTab !== 'player' && (
           <div className="absolute bottom-0 left-0 right-0 bg-neutral-950/95 backdrop-blur-md border-t border-neutral-800/80 z-30 rounded-b-3xl">
             {showMiniPlayer && currentTrack && (
               <div className="px-3 pt-2 pb-1.5 border-b border-neutral-800/70">
                 <div className="flex h-[36px] w-full items-center gap-2 rounded-full border border-neutral-800 bg-neutral-900 px-2.5 py-1 shadow-md animate-fadeIn">
-                  {/* Đĩa than mini */}
                   <div
                     onClick={() => setCurrentTab('player')}
                     className={`relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-neutral-700 bg-neutral-950 shadow-md ${
@@ -833,7 +1326,6 @@ export default function MusicPage() {
                     </div>
                   </div>
 
-                  {/* Khung giữa */}
                   <div
                     onClick={() => setCurrentTab('player')}
                     className="relative flex min-w-0 flex-1 cursor-pointer flex-col overflow-hidden"
@@ -854,7 +1346,6 @@ export default function MusicPage() {
                     </span>
                   </div>
 
-                  {/* Cụm 3 nút điều khiển bên phải */}
                   <div className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
@@ -955,7 +1446,6 @@ export default function MusicPage() {
             animation: zingEq3 0.72s ease-in-out infinite;
           }
         `}</style>
-
       </div>
     </div>
   );
