@@ -494,7 +494,7 @@ export default function MusicPage() {
           if (originalIndex !== -1) playTrack(originalIndex);
         }}
         className={`relative overflow-hidden flex items-center justify-between rounded-xl cursor-pointer text-xs transition-colors border ${
-          compact ? 'p-2.5 py-2' : 'p-2 py-1.5'
+          compact ? 'px-2.5 py-[7px]' : 'p-2 py-1.5'
         } ${
           isCurrent
             ? 'bg-emerald-500/15 border-emerald-500/35'
@@ -521,7 +521,7 @@ export default function MusicPage() {
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <p className={`font-semibold leading-[1.25] truncate ${compact ? 'text-xs' : 'text-[11px]'} ${isCurrent ? 'text-emerald-300' : 'text-white'}`}>
+              <p className={`font-semibold leading-[1.2] truncate ${compact ? 'text-xs' : 'text-[11px]'} ${isCurrent ? 'text-emerald-300' : 'text-white'}`}>
                 {t.title}
               </p>
               {isCurrent && isPlaying && (
@@ -532,7 +532,7 @@ export default function MusicPage() {
                 </span>
               )}
             </div>
-            <p className="text-[10px] leading-[1.25] text-neutral-400 truncate">{t.artist}</p>
+            <p className="text-[10px] leading-[1.2] text-neutral-400 truncate">{t.artist}</p>
           </div>
         </div>
 
@@ -683,7 +683,7 @@ export default function MusicPage() {
           </div>
 
           {/* CỘT PHẢI: TẤT CẢ / ĐỀ XUẤT GẦN ĐÂY + MINI-PLAYER NẰM GỌN TRONG KHUNG */}
-          <section className="col-span-7 rounded-2xl border border-neutral-800/90 bg-neutral-950/60 p-3.5 flex flex-col min-h-0 gap-2.5">
+          <section className="col-span-7 rounded-2xl border border-neutral-800/90 bg-neutral-950/60 p-5.5 flex flex-col min-h-0 gap-2">
             <div className="flex items-center justify-between pb-2 border-b border-neutral-800/80 shrink-0">
               <div className="min-w-0">
                 <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-widest truncate">
@@ -716,7 +716,7 @@ export default function MusicPage() {
             <div className="relative flex-1 min-h-0 flex">
               <div
                 ref={pcTracksScrollRef}
-                className={`w-full space-y-1.5 pr-2.5 ${NATIVE_SCROLLBAR_HIDDEN}`}
+                className={`w-full space-y-1 pr-2.5 pb-1 ${NATIVE_SCROLLBAR_HIDDEN}`}
               >
                 {filteredPcTracks.length > 0 ? (
                   filteredPcTracks.map((t: any, idx: number) => renderTrackRow(t, idx, true))
@@ -744,7 +744,7 @@ export default function MusicPage() {
             </div>
 
             {currentTrack && (
-              <div className="shrink-0 rounded-2xl border border-neutral-800 bg-neutral-900/95 px-3 py-2 flex items-center gap-3">
+              <div className="shrink-0 rounded-2xl border border-neutral-800 bg-neutral-900/95 px-3 py-2.5 flex items-center gap-3">
                 <div
                   onClick={() => setCurrentTab('player')}
                   className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
