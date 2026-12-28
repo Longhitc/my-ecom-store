@@ -1,32 +1,70 @@
 import { db } from "@/lib/turso";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 
 const BOT_UA_PATTERN =
   /(bot|crawler|spider|headless|lighthouse|pingdom|uptimerobot|vercel|preview|curl|wget|python-requests|axios|go-http-client)/i;
 
+function getCustomerIdFromSessionCookie(rawValue?: string): string | null {
+  if (!rawValue) return null;
+  try {
+    const parsed = JSON.parse(rawValue);
+    const id = parsed?.id ?? parsed?.customerId ?? parsed?.user_id ?? null;
+    return id ? String(id).trim() : null;
+  } catch {
+    try {
+      const decoded = decodeURIComponent(rawValue);
+      const parsed = JSON.parse(decoded);
+      const id = parsed?.id ?? parsed?.customerId ?? parsed?.user_id ?? null;
+      return id ? String(id).trim() : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const headersList = await headers();
     const userAgent = headersList.get("user-agent") || "";
-    const purpose = (headersList.get("purpose") || headersList.get("sec-purpose") || "").toLowerCase();
+    const purpose = (
+      headersList.get("purpose") ||
+      headersList.get("sec-purpose") ||
+      ""
+    ).toLowerCase();
     const isPrefetch =
       headersList.get("x-middleware-prefetch") === "1" ||
       headersList.get("next-router-prefetch") === "1" ||
       purpose.includes("prefetch");
 
-    // Bỏ qua prefetch, preview, healthcheck & bot lúc deploy
     if (isPrefetch || !userAgent || BOT_UA_PATTERN.test(userAgent)) {
-      return NextResponse.json({ success: true, skipped: "bot_or_prefetch" }, { status: 200 });
+      return NextResponse.json(
+        { success: true, skipped: "bot_or_prefetch" },
+        { status: 200 }
+      );
     }
 
-    const body = await request.json();
-    const clientUuid = String(body?.clientUuid || "").trim();
-    const customerId = body?.customerId ? String(body.customerId) : null;
+    const body = await request.json().catch(() => ({}));
+    const cookieStore = await cookies();
+
+    const clientUuid =
+      String(body?.clientUuid || "").trim() ||
+      cookieStore.get("shop_client_uuid")?.value?.trim() ||
+      "";
 
     if (!clientUuid) {
-      return NextResponse.json({ success: false, error: "Missing clientUuid" }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: "Missing clientUuid" },
+        { status: 400 }
+      );
     }
+
+    // Ưu tiên lấy từ cookie session thật (giống /api/auth/me), fallback body.customerId
+    const sessionCustomerId = getCustomerIdFromSessionCookie(
+      cookieStore.get("customer_session")?.value
+    );
+    const bodyCustomerId = body?.customerId ? String(body.customerId).trim() : null;
+    const customerId = sessionCustomerId || bodyCustomerId || null;
 
     let os = "Unknown OS";
     if (userAgent.includes("Windows")) os = "Windows";
@@ -43,7 +81,9 @@ export async function POST(request: Request) {
     else if (userAgent.includes("Firefox/")) browser = "Firefox";
 
     const now = new Date();
-    const dateStr = now.toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
+    const dateStr = now.toLocaleDateString("sv-SE", {
+      timeZone: "Asia/Ho_Chi_Minh",
+    });
     const timeStr = new Intl.DateTimeFormat("sv-SE", {
       timeZone: "Asia/Ho_Chi_Minh",
       year: "numeric",
@@ -55,7 +95,9 @@ export async function POST(request: Request) {
       hour12: false,
     }).format(now);
 
-    const visitId = `visit_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const visitId = `visit_${Date.now()}_${Math.random()
+      .toString(36)
+      .substring(2, 7)}`;
 
     await db.execute({
       sql: `
@@ -65,7 +107,9 @@ export async function POST(request: Request) {
       args: [visitId, clientUuid, customerId, dateStr, timeStr, os, browser],
     });
 
-    const cutoffDateStr = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toLocaleDateString("sv-SE", {
+    const cutoffDateStr = new Date(
+      Date.now() - 7 * 24 * 60 * 60 * 1000
+    ).toLocaleDateString("sv-SE", {
       timeZone: "Asia/Ho_Chi_Minh",
     });
 
@@ -74,9 +118,12 @@ export async function POST(request: Request) {
       args: [cutoffDateStr],
     });
 
-    return NextResponse.json({ success: true }, { status: 200 });
+    return NextResponse.json({ success: true, customerId }, { status: 200 });
   } catch (error: any) {
     console.error("Lỗi track visit:", error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: error.message },
+      { status: 500 }
+    );
   }
 }
