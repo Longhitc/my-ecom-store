@@ -168,49 +168,22 @@ async function getPromoProducts(sort?: string, query?: string, page: number = 1)
   }
 }
 
-function getPaginationNumbers(currentPage: number, totalPages: number) {
-  const delta = 1;
-  const range: (number | string)[] = [];
-  const rangeWithDots: (number | string)[] = [];
-
-  range.push(1);
-
-  for (let i = currentPage - delta; i <= currentPage + delta; i++) {
-    if (i < totalPages && i > 1) {
-      range.push(i);
-    }
-  }
-
-  if (totalPages > 1) {
-    range.push(totalPages);
-  }
-
-  let l: number | undefined;
-  for (const i of range) {
-    if (typeof i === "number") {
-      if (l) {
-        if (i - l === 2) {
-          rangeWithDots.push(l + 1);
-        } else if (i - l > 2) {
-          rangeWithDots.push("...");
-        }
-      }
-      rangeWithDots.push(i);
-      l = i;
-    }
-  }
-
-  return rangeWithDots;
-}
-
 export default async function PromotionsPage(props: {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const searchParams = (await props.searchParams) || {};
   const { sort, q, page: pageParam } = searchParams as { [key: string]: string };
 
-  const currentPage = Number(pageParam) || 1;
-  const { products, totalPages, totalProducts } = await getPromoProducts(sort, q, currentPage);
+  const reqPage = Number(pageParam) || 1;
+  const { products, totalPages, totalProducts, currentPage } = await getPromoProducts(
+    sort,
+    q,
+    reqPage
+  );
+
+  const activeSort =
+    sorting.find((item) => (item.slug || "") === (sort || defaultSort.slug || "")) ||
+    defaultSort;
 
   const createSortUrl = (sortSlug: string) => {
     const paramsObj = new URLSearchParams();
@@ -228,10 +201,9 @@ export default async function PromotionsPage(props: {
   };
 
   const clearFilterUrl = sort ? `/promotions?sort=${encodeURIComponent(sort)}` : "/promotions";
-  const paginationPages = getPaginationNumbers(currentPage, totalPages);
 
   return (
-    <div className="mx-auto flex max-w-screen-2xl flex-col gap-8 px-4 pt-4 pb-10 text-black md:flex-row dark:text-white sm:pt-6 sm:pb-12">
+    <div className="mx-auto flex max-w-screen-2xl flex-col gap-6 md:gap-8 px-4 pt-4 pb-10 text-black md:flex-row dark:text-white sm:pt-6 sm:pb-12">
       {/* CỘT TRÁI: CATEGORY TREE */}
       <Suspense fallback={null}>
         <CategoryTree />
@@ -358,89 +330,154 @@ export default async function PromotionsPage(props: {
             </Grid>
 
             {totalPages > 1 && (
-              <div className="flex flex-wrap items-center justify-center gap-1.5 mt-8 sm:mt-10">
-                {currentPage > 1 ? (
-                  <Link
-                    href={createPageUrl(currentPage - 1)}
-                    prefetch={false}
-                    className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
-                  >
-                    ← Trang trước
-                  </Link>
-                ) : (
-                  <span className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 cursor-not-allowed">
-                    ← Trang trước
-                  </span>
-                )}
-
-                {paginationPages.map((page, index) => {
-                  if (page === "...") {
-                    return (
-                      <span key={`dots-${index}`} className="px-2 py-2 text-xs text-neutral-400">
-                        ...
-                      </span>
-                    );
-                  }
-
-                  const isCurrent = page === currentPage;
-                  return (
+              <div className="mt-8 sm:mt-10 flex items-center justify-center rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-4 py-2.5 text-xs text-neutral-500 dark:text-neutral-400">
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {currentPage > 1 ? (
                     <Link
-                      key={page}
-                      href={createPageUrl(Number(page))}
+                      href={createPageUrl(1)}
                       prefetch={false}
-                      className={`min-w-[34px] h-[34px] sm:min-w-[36px] sm:h-[36px] flex items-center justify-center rounded-lg border text-xs font-semibold transition ${
-                        isCurrent
-                          ? "bg-blue-600 border-blue-600 text-white shadow-sm"
-                          : "border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200"
-                      }`}
+                      className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
                     >
-                      {page}
+                      «
                     </Link>
-                  );
-                })}
+                  ) : (
+                    <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
+                      «
+                    </span>
+                  )}
 
-                {currentPage < totalPages ? (
-                  <Link
-                    href={createPageUrl(currentPage + 1)}
-                    prefetch={false}
-                    className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 transition"
-                  >
-                    Trang sau →
-                  </Link>
-                ) : (
-                  <span className="px-3 py-2 sm:px-3.5 text-xs font-medium bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg text-neutral-400 cursor-not-allowed">
-                    Trang sau →
-                  </span>
-                )}
+                  {currentPage > 1 ? (
+                    <Link
+                      href={createPageUrl(currentPage - 1)}
+                      prefetch={false}
+                      className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2.5 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      ⬅️ Trước
+                    </Link>
+                  ) : (
+                    <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2.5 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
+                      ⬅️ Trước
+                    </span>
+                  )}
+
+                  <form action="/promotions" method="GET" className="flex items-center gap-1 px-1">
+                    {sort && <input type="hidden" name="sort" value={sort} />}
+                    {q && <input type="hidden" name="q" value={q} />}
+                    <input
+                      key={currentPage}
+                      type="number"
+                      name="page"
+                      min={1}
+                      max={totalPages}
+                      defaultValue={currentPage}
+                      className="w-12 rounded-md border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950 px-1.5 py-1 text-center font-bold text-amber-500 dark:text-amber-400 focus:border-amber-500 focus:outline-none [appearance:textfield]"
+                    />
+                    <span>/</span>
+                    <span className="font-semibold text-neutral-900 dark:text-white">{totalPages}</span>
+                    <button
+                      type="submit"
+                      className="ml-1 rounded-md bg-amber-500/20 px-2 py-1 font-semibold text-amber-600 dark:text-amber-300 hover:bg-amber-500/30"
+                    >
+                      Đi
+                    </button>
+                  </form>
+
+                  {currentPage < totalPages ? (
+                    <Link
+                      href={createPageUrl(currentPage + 1)}
+                      prefetch={false}
+                      className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2.5 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      Sau ➡️
+                    </Link>
+                  ) : (
+                    <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2.5 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
+                      Sau ➡️
+                    </span>
+                  )}
+
+                  {currentPage < totalPages ? (
+                    <Link
+                      href={createPageUrl(totalPages)}
+                      prefetch={false}
+                      className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      »
+                    </Link>
+                  ) : (
+                    <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
+                      »
+                    </span>
+                  )}
+                </div>
               </div>
             )}
           </>
         )}
       </section>
 
-      {/* CỘT PHẢI: SORT BY */}
+      {/* CỘT PHẢI: SORT BY (MOBILE: DROPDOWN, PC: DANH SÁCH) */}
       <aside className="order-none flex-none md:order-last md:w-[125px]">
-        <p className="mb-2 text-[11px] font-medium text-neutral-400">Sort by</p>
-        <ul className="space-y-1.5 text-xs">
-          {sorting.map((item) => {
-            const isActive = (sort || defaultSort.slug) === item.slug;
-            return (
-              <li key={item.slug || item.title}>
-                <Link
-                  href={createSortUrl(item.slug || "")}
-                  prefetch={false}
-                  className={`block transition ${
-                    isActive
-                      ? "font-semibold text-neutral-900 underline dark:text-white"
-                      : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
-                  }`}
-                >
-                  {item.title}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        {/* Mobile dropdown */}
+        <details className="group relative md:hidden">
+          <summary className="flex w-full cursor-pointer list-none items-center justify-between rounded-lg border border-neutral-300 bg-white px-4 py-2.5 text-sm text-neutral-900 shadow-sm dark:border-neutral-700 dark:bg-neutral-900 dark:text-white [&::-webkit-details-marker]:hidden">
+            <span>{activeSort.title}</span>
+            <svg
+              className="h-4 w-4 text-neutral-500 transition-transform group-open:rotate-180"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </summary>
+          <ul className="absolute left-0 right-0 z-40 mt-1 overflow-hidden rounded-lg border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+            {sorting.map((item) => {
+              const isActive = (sort || defaultSort.slug) === item.slug;
+              return (
+                <li key={item.slug || item.title}>
+                  <Link
+                    href={createSortUrl(item.slug || "")}
+                    prefetch={false}
+                    className={`block px-4 py-2 text-sm transition ${
+                      isActive
+                        ? "bg-neutral-100 font-semibold text-neutral-900 dark:bg-neutral-800 dark:text-white"
+                        : "text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white"
+                    }`}
+                  >
+                    {item.title}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+
+        {/* Desktop list */}
+        <div className="hidden md:block">
+          <p className="mb-2 text-[11px] font-medium text-neutral-400">Sort by</p>
+          <ul className="space-y-1.5 text-xs">
+            {sorting.map((item) => {
+              const isActive = (sort || defaultSort.slug) === item.slug;
+              return (
+                <li key={item.slug || item.title}>
+                  <Link
+                    href={createSortUrl(item.slug || "")}
+                    prefetch={false}
+                    className={`block transition ${
+                      isActive
+                        ? "font-semibold text-neutral-900 underline dark:text-white"
+                        : "text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+                    }`}
+                  >
+                    {item.title}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </aside>
     </div>
   );
