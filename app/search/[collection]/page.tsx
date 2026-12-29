@@ -324,18 +324,18 @@ export default async function CategoryPage(props: {
           </Grid>
 
           {totalPages > 1 && (
-            <div className="mt-8 sm:mt-10 flex items-center justify-center rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-4 py-2.5 text-xs text-neutral-500 dark:text-neutral-400">
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
+            <div className="mt-8 sm:mt-10 flex items-center justify-center rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-2 sm:px-4 py-2.5 text-xs text-neutral-500 dark:text-neutral-400">
+              <div className="flex flex-nowrap items-center justify-center gap-1 sm:gap-1.5">
                 {currentPage > 1 ? (
                   <Link
                     href={createPageUrl(1)}
                     prefetch={false}
-                    className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-1.5 sm:px-2 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
                   >
                     «
                   </Link>
                 ) : (
-                  <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
+                  <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-1.5 sm:px-2 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
                     «
                   </span>
                 )}
@@ -344,12 +344,12 @@ export default async function CategoryPage(props: {
                   <Link
                     href={createPageUrl(currentPage - 1)}
                     prefetch={false}
-                    className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2.5 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2 sm:px-2.5 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 whitespace-nowrap"
                   >
                     ⬅️ Trước
                   </Link>
                 ) : (
-                  <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2.5 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
+                  <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2 sm:px-2.5 py-1 text-neutral-400 opacity-40 cursor-not-allowed whitespace-nowrap">
                     ⬅️ Trước
                   </span>
                 )}
@@ -357,7 +357,7 @@ export default async function CategoryPage(props: {
                 <form
                   action={`/search/${encodeURIComponent(params.collection)}`}
                   method="GET"
-                  className="flex items-center gap-1 px-1"
+                  className="flex items-center gap-1 px-0.5 sm:px-1 shrink-0"
                 >
                   {sort && <input type="hidden" name="sort" value={sort} />}
                   <input
@@ -367,13 +367,13 @@ export default async function CategoryPage(props: {
                     min={1}
                     max={totalPages}
                     defaultValue={currentPage}
-                    className="w-12 rounded-md border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950 px-1.5 py-1 text-center font-bold text-amber-500 dark:text-amber-400 focus:border-amber-500 focus:outline-none [appearance:textfield]"
+                    className="w-9 sm:w-12 rounded-md border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950 px-1 sm:px-1.5 py-1 text-center font-bold text-amber-500 dark:text-amber-400 focus:border-amber-500 focus:outline-none [appearance:textfield]"
                   />
-                  <span>/</span>
-                  <span className="font-semibold text-neutral-900 dark:text-white">{totalPages}</span>
+                  <span className="text-[11px] sm:text-xs">/</span>
+                  <span className="font-semibold text-neutral-900 dark:text-white text-[11px] sm:text-xs">{totalPages}</span>
                   <button
                     type="submit"
-                    className="ml-1 rounded-md bg-amber-500/20 px-2 py-1 font-semibold text-amber-600 dark:text-amber-300 hover:bg-amber-500/30"
+                    className="ml-0.5 sm:ml-1 rounded-md bg-amber-500/20 px-1.5 sm:px-2 py-1 font-semibold text-amber-600 dark:text-amber-300 hover:bg-amber-500/30 whitespace-nowrap"
                   >
                     Đi
                   </button>
@@ -383,12 +383,12 @@ export default async function CategoryPage(props: {
                   <Link
                     href={createPageUrl(currentPage + 1)}
                     prefetch={false}
-                    className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2.5 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2 sm:px-2.5 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 whitespace-nowrap"
                   >
                     Sau ➡️
                   </Link>
                 ) : (
-                  <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2.5 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
+                  <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2 sm:px-2.5 py-1 text-neutral-400 opacity-40 cursor-not-allowed whitespace-nowrap">
                     Sau ➡️
                   </span>
                 )}
@@ -397,12 +397,12 @@ export default async function CategoryPage(props: {
                   <Link
                     href={createPageUrl(totalPages)}
                     prefetch={false}
-                    className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-2 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    className="rounded-lg border border-neutral-300 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-1.5 sm:px-2 py-1 text-neutral-800 dark:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800"
                   >
                     »
                   </Link>
                 ) : (
-                  <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-2 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
+                  <span className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-950 px-1.5 sm:px-2 py-1 text-neutral-400 opacity-40 cursor-not-allowed">
                     »
                   </span>
                 )}
