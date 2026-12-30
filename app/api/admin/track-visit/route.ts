@@ -47,10 +47,10 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const cookieStore = await cookies();
 
-    const clientUuid =
-      String(body?.clientUuid || "").trim() ||
-      cookieStore.get("shop_client_uuid")?.value?.trim() ||
-      "";
+    // Ưu tiên cookie bền vững trước, fallback body.clientUuid
+    const cookieUuid = cookieStore.get("shop_client_uuid")?.value?.trim() || "";
+    const bodyUuid = String(body?.clientUuid || "").trim();
+    const clientUuid = cookieUuid || bodyUuid;
 
     if (!clientUuid) {
       return NextResponse.json(
@@ -59,7 +59,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Ưu tiên lấy từ cookie session thật (giống /api/auth/me), fallback body.customerId
     const sessionCustomerId = getCustomerIdFromSessionCookie(
       cookieStore.get("customer_session")?.value
     );
@@ -95,30 +94,41 @@ export async function POST(request: Request) {
       hour12: false,
     }).format(now);
 
-    const visitId = `visit_${Date.now()}_${Math.random()
-      .toString(36)
-      .substring(2, 7)}`;
-
-    await db.execute({
-      sql: `
-        INSERT INTO customer_visit_logs (id, client_uuid, customer_id, visit_date, visit_time, os, browser)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `,
-      args: [visitId, clientUuid, customerId, dateStr, timeStr, os, browser],
+    // Chống đếm trùng trong cùng ngày cho cùng client_uuid
+    const existing = await db.execute({
+      sql: `SELECT id FROM customer_visit_logs WHERE client_uuid = ? AND visit_date = ? LIMIT 1`,
+      args: [clientUuid, dateStr],
     });
 
-    const cutoffDateStr = new Date(
-      Date.now() - 7 * 24 * 60 * 60 * 1000
-    ).toLocaleDateString("sv-SE", {
-      timeZone: "Asia/Ho_Chi_Minh",
-    });
+    if (!existing.rows.length) {
+      const visitId = `visit_${Date.now()}_${Math.random()
+        .toString(36)
+        .substring(2, 7)}`;
 
-    await db.execute({
-      sql: `DELETE FROM customer_visit_logs WHERE visit_date < ?`,
-      args: [cutoffDateStr],
-    });
+      await db.execute({
+        sql: `
+          INSERT INTO customer_visit_logs (id, client_uuid, customer_id, visit_date, visit_time, os, browser)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `,
+        args: [visitId, clientUuid, customerId, dateStr, timeStr, os, browser],
+      });
+    }
 
-    return NextResponse.json({ success: true, customerId }, { status: 200 });
+    const res = NextResponse.json(
+      { success: true, customerId, deduped: Boolean(existing.rows.length) },
+      { status: 200 }
+    );
+
+    if (!cookieUuid) {
+      res.cookies.set("shop_client_uuid", clientUuid, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+      });
+    }
+
+    return res;
   } catch (error: any) {
     console.error("Lỗi track visit:", error);
     return NextResponse.json(
