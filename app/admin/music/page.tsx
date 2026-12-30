@@ -21,11 +21,30 @@ interface Track {
 }
 
 const ITEMS_PER_PAGE = 8;
+const MUSIC_CACHE_KEY = 'shop_music_tracks_v1';
+const MUSIC_BUST_KEY = 'shop_music_bust_v1';
+const MUSIC_CHANNEL_NAME = 'shop_music_sync_v1';
+
+function bustMusicCache() {
+  try {
+    const stamp = String(Date.now());
+    sessionStorage.removeItem(MUSIC_CACHE_KEY);
+    localStorage.setItem(MUSIC_BUST_KEY, stamp);
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel(MUSIC_CHANNEL_NAME);
+      ch.postMessage({ type: 'bust', at: Date.now() });
+      ch.close();
+    }
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn storage
+  }
+}
 
 export default function AdminMusicPage() {
   const [albums, setAlbums] = useState<Album[]>([]);
   const [tracks, setTracks] = useState<(Track & { album_title?: string; cover_image?: string })[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [uploading, setUploading] = useState<boolean>(false);
   const [uploadProgress, setUploadProgress] = useState<string>('');
 
@@ -68,7 +87,7 @@ export default function AdminMusicPage() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/admin/music');
+      const res = await fetch('/api/admin/music', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         const loadedAlbums: Album[] = data.albums || [];
@@ -78,8 +97,8 @@ export default function AdminMusicPage() {
         const sortedTracks = [...loadedTracks].sort((a: Track, b: Track) => (b.track_order || 0) - (a.track_order || 0));
         setTracks(sortedTracks);
 
-        const maxOrder = loadedTracks.length > 0 
-          ? Math.max(...loadedTracks.map((t: Track) => Number(t.track_order) || 0)) 
+        const maxOrder = loadedTracks.length > 0
+          ? Math.max(...loadedTracks.map((t: Track) => Number(t.track_order) || 0))
           : 0;
         setTrackOrder(maxOrder + 1);
       }
@@ -90,13 +109,23 @@ export default function AdminMusicPage() {
     }
   };
 
+  const handleManualRefresh = async () => {
+    try {
+      setRefreshing(true);
+      bustMusicCache();
+      await fetchData();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
     fetchData();
   }, []);
 
   const uploadAndSaveTrack = async (file: File, trackData: { id: string; album_id: string; title: string; artist: string; track_order: number }) => {
     setUploadProgress('Đang tải file MP3 trực tiếp lên Cloudinary...');
-    
+
     const cloudinaryFormData = new FormData();
     cloudinaryFormData.append('file', file);
     cloudinaryFormData.append('upload_preset', 'my_music_preset');
@@ -167,10 +196,11 @@ export default function AdminMusicPage() {
       setAlbums((prev: Album[]) => [...prev, createdAlbum]);
       setAlbumId(createdAlbum.id);
       if (editingTrack) setEditAlbumId(createdAlbum.id);
-      
+
       setNewAlbumTitle('');
       setNewAlbumCover('');
       setShowNewAlbumModal(false);
+      bustMusicCache();
       alert('Tạo album và lưu database thành công! 🎉');
     } catch (error: any) {
       console.error(error);
@@ -198,6 +228,7 @@ export default function AdminMusicPage() {
         track_order: Number(trackOrder) || 1,
       });
 
+      bustMusicCache();
       alert('Thêm bài hát thành công! 🎉');
       setTitle('');
       setArtist('');
@@ -245,6 +276,7 @@ export default function AdminMusicPage() {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Cập nhật thất bại');
 
+      bustMusicCache();
       alert('Cập nhật bài hát thành công! ✅');
       setEditingTrack(null);
       fetchData();
@@ -266,12 +298,24 @@ export default function AdminMusicPage() {
         <h1 className="text-sm sm:text-lg font-bold text-neutral-800 dark:text-white flex items-center gap-2">
           🎵 Quản lý Bài Hát & Album
         </h1>
-        <Link
-          href="/admin/store-menus"
-          className="rounded-md bg-neutral-200 dark:bg-neutral-800 px-2.5 py-1 text-xs font-semibold text-neutral-800 dark:text-white transition hover:bg-neutral-300 dark:hover:bg-neutral-700 flex items-center gap-1"
-        >
-          ← Quay lại
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={loading || refreshing}
+            className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50 cursor-pointer flex items-center gap-1"
+            title="Xóa cache 60 phút và tải lại danh sách mới"
+          >
+            <span className={refreshing ? 'animate-spin inline-block' : ''}>↻</span>
+            {refreshing ? 'Đang làm mới...' : 'Refresh'}
+          </button>
+          <Link
+            href="/admin/store-menus"
+            className="rounded-md bg-neutral-200 dark:bg-neutral-800 px-2.5 py-1 text-xs font-semibold text-neutral-800 dark:text-white transition hover:bg-neutral-300 dark:hover:bg-neutral-700 flex items-center gap-1"
+          >
+            ← Quay lại
+          </Link>
+        </div>
       </div>
 
       {/* FORM THÊM BÀI HÁT - GỌN GÀNG ĐÚNG 2 HÀNG TRÊN PC */}
@@ -286,10 +330,10 @@ export default function AdminMusicPage() {
             + Tạo Album mới
           </button>
         </div>
-        
+
         {/* Đưa tất cả vào lưới 5 cột trên PC: [File MP3 (2 cột)] [Album] [Tên bài hát] [Nghệ sĩ] [Thứ tự] [Nút Upload] */}
         <div className="grid grid-cols-1 sm:grid-cols-6 gap-2 items-end">
-          
+
           {/* File MP3 chiếm 2 cột */}
           <div className="sm:col-span-2">
             <label className="block text-[10px] font-medium text-neutral-500 mb-0.5">File MP3 *</label>
@@ -540,7 +584,7 @@ export default function AdminMusicPage() {
             </span>
           )}
         </div>
-        
+
         {loading ? (
           <p className="text-xs text-neutral-400">Đang tải danh sách...</p>
         ) : tracks.length === 0 ? (
@@ -554,7 +598,7 @@ export default function AdminMusicPage() {
 
                 return (
                   <div key={track.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-2 py-1 shadow-2xs">
-                    
+
                     <div className="flex items-center gap-2.5 min-w-0">
                       {track.cover_image ? (
                         <img src={track.cover_image} alt={track.album_title} className="w-8 h-8 rounded object-cover shrink-0" />
@@ -572,9 +616,9 @@ export default function AdminMusicPage() {
                     </div>
 
                     <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 justify-between sm:justify-end">
-                      
+
                       <div className="flex items-center gap-2 bg-neutral-100 dark:bg-neutral-800/80 px-2.5 py-1 rounded-md flex-1 sm:flex-initial justify-between">
-                        <div 
+                        <div
                           className={`w-7 h-7 rounded-full bg-neutral-950 border border-neutral-700 shadow-sm flex items-center justify-center relative shrink-0 overflow-hidden ${
                             isPlaying ? 'animate-spin' : ''
                           }`}

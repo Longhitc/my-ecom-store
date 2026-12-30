@@ -41,6 +41,8 @@ const DEFAULT_COVER =
   'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=512&auto=format&fit=crop';
 
 const MUSIC_CACHE_KEY = 'shop_music_tracks_v1';
+const MUSIC_BUST_KEY = 'shop_music_bust_v1';
+const MUSIC_CHANNEL_NAME = 'shop_music_sync_v1';
 const MUSIC_TTL_MS = 60 * 60 * 1000; // 60 phút
 
 const AudioContext = createContext<AudioContextType | null>(null);
@@ -159,51 +161,93 @@ export function AudioProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAdminMusicPage]);
 
-  // Fetch danh sách nhạc có cache sessionStorage (TTL 60 phút) & bỏ qua ở /admin/music
-  useEffect(() => {
-    if (isAdminMusicPage) return;
-    let active = true;
+  // Hàm fetch danh sách nhạc (có cache sessionStorage 60 phút, tự bỏ cache khi có cờ bust từ admin)
+  const fetchTracks = useCallback(async (force = false) => {
+    if (isAdminMusicPageRef.current) return;
 
+    let bustAt = 0;
     try {
-      const raw = sessionStorage.getItem(MUSIC_CACHE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { savedAt?: number; data?: Track[] };
-        if (
-          typeof parsed.savedAt === 'number' &&
-          Date.now() - parsed.savedAt < MUSIC_TTL_MS &&
-          Array.isArray(parsed.data) &&
-          parsed.data.length > 0
-        ) {
-          setTracks(parsed.data);
-          return;
-        }
-      }
+      bustAt = Number(localStorage.getItem(MUSIC_BUST_KEY) || 0);
     } catch {
-      // Bỏ qua lỗi đọc/parse cache
+      bustAt = 0;
     }
 
-    fetch('/api/music')
-      .then((res) => res.json())
-      .then((data) => {
-        if (!active) return;
-        if (data?.success && Array.isArray(data.data) && data.data.length > 0) {
-          setTracks(data.data);
-          try {
-            sessionStorage.setItem(
-              MUSIC_CACHE_KEY,
-              JSON.stringify({ savedAt: Date.now(), data: data.data })
-            );
-          } catch {
-            // Bỏ qua lỗi ghi cache (quota/private mode)
+    if (!force) {
+      try {
+        const raw = sessionStorage.getItem(MUSIC_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { savedAt?: number; data?: Track[] };
+          const isFresh =
+            typeof parsed.savedAt === 'number' &&
+            Date.now() - parsed.savedAt < MUSIC_TTL_MS &&
+            parsed.savedAt >= bustAt;
+
+          if (isFresh && Array.isArray(parsed.data) && parsed.data.length > 0) {
+            setTracks(parsed.data);
+            return;
           }
         }
-      })
-      .catch((err) => console.error('Lỗi fetch music context:', err));
+      } catch {
+        // Bỏ qua lỗi đọc/parse cache
+      }
+    }
+
+    try {
+      const res = await fetch('/api/music', { cache: 'no-store' });
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.data)) {
+        const nextTracks: Track[] = data.data;
+        setTracks((prev) => {
+          const playingId = prev[currentIndexRef.current]?.id;
+          if (playingId) {
+            const nextIdx = nextTracks.findIndex((t) => String(t.id) === String(playingId));
+            setCurrentIndex(nextIdx !== -1 ? nextIdx : 0);
+          }
+          return nextTracks;
+        });
+
+        try {
+          sessionStorage.setItem(
+            MUSIC_CACHE_KEY,
+            JSON.stringify({ savedAt: Date.now(), data: nextTracks })
+          );
+        } catch {
+          // Bỏ qua lỗi ghi cache (quota/private mode)
+        }
+      }
+    } catch (err) {
+      console.error('Lỗi fetch music context:', err);
+    }
+  }, []);
+
+  // Load ban đầu + lắng nghe tín hiệu Refresh từ trang /admin/music
+  useEffect(() => {
+    if (isAdminMusicPage) return;
+
+    fetchTracks(false);
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MUSIC_BUST_KEY) {
+        fetchTracks(true);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel(MUSIC_CHANNEL_NAME);
+      channel.onmessage = (ev) => {
+        if (ev?.data?.type === 'bust') {
+          fetchTracks(true);
+        }
+      };
+    }
 
     return () => {
-      active = false;
+      window.removeEventListener('storage', onStorage);
+      channel?.close();
     };
-  }, [isAdminMusicPage]);
+  }, [isAdminMusicPage, fetchTracks]);
 
   const currentTrack = tracks[currentIndex] || null;
   const currentAudioUrl = currentTrack?.audio_url || '';
